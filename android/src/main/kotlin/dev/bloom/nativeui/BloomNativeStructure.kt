@@ -1,0 +1,550 @@
+package dev.bloom.nativeui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.DockedSearchBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.window.core.layout.WindowWidthSizeClass
+
+@Composable
+internal fun bloomNavigationView(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier = Modifier,
+): Unit? = when (node.type) {
+    "navigation" -> BloomNavigationScaffold(node, store, modifier)
+    "navigationStack" -> BloomNavigationStackView(node, store, modifier)
+    "navigationLink" -> BloomNavigationLinkView(node, store, modifier)
+    "tabs" -> BloomAdaptiveTabsView(node, store, modifier)
+    "tab" -> BloomTreeSlot(node, "content", store, modifier)
+    "tabSection", "toolbarGroup", "toolbarSpacer", "titleMenuItems" -> Unit
+    "navigationSplitView" -> BloomNavigationSplitView(node, store, modifier)
+    "presentation" -> BloomPresentationHost(node, store, modifier)
+    "alert" -> BloomAlertHost(node, store, modifier)
+    else -> null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BloomNavigationScaffold(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val title = node.string("title")
+    val subtitle = node.nullableString("subtitle")
+    val largeTitle = node.bool("largeTitle", true)
+    val toolbarHidden = node.string("toolbarVisibility") == "hidden"
+    val hasSearch = node.props.containsKey("searchText")
+    val scrollBehavior = if (largeTitle) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+    var titleMenuExpanded by remember { mutableStateOf(false) }
+
+    val titleBlock: @Composable () -> Unit = {
+        Box {
+            Column(
+                modifier = if (node.slotIds.containsKey("titleMenu")) {
+                    Modifier.clickable { titleMenuExpanded = true }
+                } else Modifier,
+            ) {
+                Text(title)
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val titleMenuId = node.slotIds["titleMenu"]
+            val titleMenuNode = titleMenuId?.let { store.nodeOrNull(it) }
+            if (titleMenuNode != null) {
+                DropdownMenu(expanded = titleMenuExpanded, onDismissRequest = { titleMenuExpanded = false }) {
+                    BloomMenuChildren(titleMenuNode.childIds, store) { titleMenuExpanded = false }
+                }
+            }
+        }
+    }
+
+    val actionsBlock: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        if (node.slotIds.containsKey("trailing")) {
+            BloomTreeSlot(node, "trailing", store)
+        }
+        for (cid in node.childIds) {
+            val child = store.nodeOrNull(cid)
+            if (child?.type == "toolbarGroup") {
+                for (gcid in child.childIds) {
+                    val gChild = store.nodeOrNull(gcid)
+                    if (gChild?.type != "toolbarSpacer") BloomTreeNodeById(id = gcid, store = store)
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            if (!toolbarHidden) {
+                Column {
+                    if (largeTitle) {
+                        LargeTopAppBar(
+                            title = titleBlock,
+                            navigationIcon = {
+                                if (node.slotIds.containsKey("leading")) BloomTreeSlot(node, "leading", store)
+                            },
+                            actions = actionsBlock,
+                            scrollBehavior = scrollBehavior,
+                        )
+                    } else {
+                        TopAppBar(
+                            title = titleBlock,
+                            navigationIcon = {
+                                if (node.slotIds.containsKey("leading")) BloomTreeSlot(node, "leading", store)
+                            },
+                            actions = actionsBlock,
+                            scrollBehavior = scrollBehavior,
+                        )
+                    }
+                    if (hasSearch) {
+                        BloomIntegratedSearchBar(node, store)
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (node.slotIds.containsKey("bottomBar")) {
+                BottomAppBar { BloomTreeSlot(node, "bottomBar", store) }
+            }
+        },
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            BloomTreeSlot(node, "content", store)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BloomIntegratedSearchBar(node: BloomTreeNode, store: BloomTreeStore) {
+    val propQuery = node.string("searchText")
+    var query by remember { mutableStateOf(propQuery) }
+    var active by remember { mutableStateOf(node.bool("searchPresented")) }
+    val scopes = node.mapList("searchScopes")
+    var selectedScope by remember { mutableStateOf(node.nullableString("searchScope") ?: scopes.firstOrNull()?.get("id") as? String) }
+
+    LaunchedEffect(propQuery) { query = propQuery }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        DockedSearchBar(
+            inputField = {
+                SearchBarDefaults.InputField(
+                    query = query,
+                    onQueryChange = {
+                        query = it
+                        store.emitTreeEvent(node.id, "search", it)
+                    },
+                    onSearch = {
+                        store.emitTreeEvent(node.id, "searchSubmit", query)
+                        active = false
+                    },
+                    expanded = active,
+                    onExpandedChange = {
+                        active = it
+                        store.emitTreeEvent(node.id, "searchPresented", it)
+                        if (!it) store.emitTreeEvent(node.id, "searchCancelled", null)
+                    },
+                    placeholder = { Text(node.string("searchPrompt", "Search")) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty() || active) {
+                            IconButton(
+                                onClick = {
+                                    query = ""
+                                    active = false
+                                    store.emitTreeEvent(node.id, "search", "")
+                                    store.emitTreeEvent(node.id, "searchCancelled", null)
+                                },
+                            ) { Icon(Icons.Rounded.Close, contentDescription = "Clear") }
+                        }
+                    },
+                )
+            },
+            expanded = active && (node.slotIds.containsKey("searchSuggestions") || scopes.isNotEmpty()),
+            onExpandedChange = { active = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (scopes.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    for (scope in scopes) {
+                        val sid = scope["id"] as? String ?: continue
+                        val label = scope["label"] as? String ?: sid
+                        FilterChip(
+                            selected = selectedScope == sid,
+                            onClick = {
+                                selectedScope = sid
+                                store.emitTreeEvent(node.id, "searchScope", sid)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+            if (node.slotIds.containsKey("searchSuggestions")) {
+                BloomTreeSlot(node, "searchSuggestions", store)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BloomNavigationStackView(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val path = node.stringList("path")
+    BackHandler(enabled = path.isNotEmpty()) {
+        val popped = path.dropLast(1)
+        store.emitTreeEvent(node.id, "path", popped)
+    }
+
+    AnimatedContent(
+        targetState = path.lastOrNull(),
+        modifier = modifier.fillMaxSize(),
+        label = "navStack",
+    ) { currentRoute ->
+        if (currentRoute == null) {
+            BloomTreeSlot(node, "root", store)
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { store.emitTreeEvent(node.id, "path", path.dropLast(1)) }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Text(currentRoute, style = MaterialTheme.typography.titleMedium)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    BloomTreeSlot(node, "route:$currentRoute", store)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BloomNavigationLinkView(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    var pushed by remember { mutableStateOf(false) }
+    BackHandler(enabled = pushed) { pushed = false }
+    if (pushed) {
+        Column(modifier = modifier.fillMaxSize()) {
+            IconButton(onClick = { pushed = false }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                BloomTreeSlot(node, "destination", store)
+            }
+        }
+    } else {
+        Box(modifier = modifier.clickable { pushed = true }) {
+            BloomTreeSlot(node, "label", store)
+        }
+    }
+}
+
+@Composable
+private fun BloomAdaptiveTabsView(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val flatTabs = remember(node.childIds) {
+        val result = ArrayList<BloomTreeNode>()
+        for (cid in node.childIds) {
+            val child = store.nodeOrNull(cid) ?: continue
+            if (child.type == "tab") {
+                result.add(child)
+            } else if (child.type == "tabSection") {
+                for (tcid in child.childIds) {
+                    val tab = store.nodeOrNull(tcid)
+                    if (tab?.type == "tab") result.add(tab)
+                }
+            }
+        }
+        result
+    }
+    val propSelected = node.string("value")
+    var localSelected by remember { mutableStateOf(propSelected) }
+    LaunchedEffect(propSelected) { localSelected = propSelected }
+
+    val activeTab = flatTabs.firstOrNull { it.string("value") == localSelected } ?: flatTabs.firstOrNull()
+    val hideBar = node.string("tabBarVisibility") == "hidden"
+
+    if (hideBar) {
+        Box(modifier = modifier.fillMaxSize()) {
+            if (activeTab != null) BloomTreeSlot(activeTab, "content", store)
+        }
+        return
+    }
+
+    NavigationSuiteScaffold(
+        modifier = modifier.fillMaxSize(),
+        navigationSuiteItems = {
+            for (tab in flatTabs) {
+                val tabId = tab.string("value")
+                val badge = tab.int("badge", 0)
+                val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
+                item(
+                    selected = tabId == activeTab?.string("value"),
+                    onClick = {
+                        localSelected = tabId
+                        store.emitTreeEvent(node.id, "select", tabId)
+                    },
+                    icon = {
+                        if (badge > 0) {
+                            BadgedBox(badge = { Badge { Text("$badge") } }) {
+                                Icon(icon, contentDescription = tab.string("label"))
+                            }
+                        } else {
+                            Icon(icon, contentDescription = tab.string("label"))
+                        }
+                    },
+                    label = { Text(tab.string("label")) },
+                )
+            }
+        },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (activeTab != null) {
+                    BloomTreeSlot(activeTab, "content", store)
+                }
+            }
+            if (node.slotIds.containsKey("bottomAccessory")) {
+                Surface(
+                    tonalElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        BloomTreeSlot(node, "bottomAccessory", store)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BloomNavigationSplitView(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val windowInfo = currentWindowAdaptiveInfo()
+    val isExpanded = windowInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
+    val showInspector = node.bool("inspectorPresented") && node.slotIds.containsKey("inspector")
+
+    if (isExpanded) {
+        Row(modifier = modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.width(node.double("sidebarWidth", 260.0).dp).fillMaxHeight(),
+            ) {
+                BloomTreeSlot(node, "sidebar", store)
+            }
+            if (node.slotIds.containsKey("content")) {
+                Box(modifier = Modifier.weight(0.45f).fillMaxHeight()) {
+                    BloomTreeSlot(node, "content", store)
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                BloomTreeSlot(node, "detail", store)
+            }
+            if (showInspector) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.width(node.double("inspectorWidth", 280.0).dp).fillMaxHeight(),
+                ) {
+                    BloomTreeSlot(node, "inspector", store)
+                }
+            }
+        }
+    } else {
+        Box(modifier = modifier.fillMaxSize()) {
+            BloomTreeSlot(node, "detail", store)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BloomPresentationHost(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    Box(modifier = modifier) {
+        BloomTreeSlot(node, "content", store)
+    }
+    if (!node.bool("presented")) return
+
+    val style = node.string("style", "sheet")
+    val dismissible = node.bool("dismissible", true)
+    if (style == "fullScreen") {
+        Dialog(
+            onDismissRequest = { if (dismissible) store.emitTreeEvent(node.id, "dismiss", null) },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                BloomTreeSlot(node, "presented", store)
+            }
+        }
+    } else {
+        val sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = !node.bool("mediumDetent", true),
+        )
+        ModalBottomSheet(
+            onDismissRequest = { if (dismissible) store.emitTreeEvent(node.id, "dismiss", null) },
+            sheetState = sheetState,
+            dragHandle = if (node.bool("showDragIndicator", true)) {
+                { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+            } else null,
+            shape = RoundedCornerShape(
+                topStart = node.double("cornerRadius", 28.0).dp,
+                topEnd = node.double("cornerRadius", 28.0).dp,
+            ),
+            containerColor = node.color("backgroundColor") ?: MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                BloomTreeSlot(node, "presented", store)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BloomAlertHost(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    Box(modifier = modifier) {
+        BloomTreeSlot(node, "content", store)
+    }
+    if (!node.bool("presented")) return
+
+    val title = node.string("title")
+    val message = node.nullableString("message")
+    if (node.bool("confirmationDialog")) {
+        ModalBottomSheet(onDismissRequest = { store.emitTreeEvent(node.id, "dismiss", null) }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (!message.isNullOrEmpty()) Text(message, style = MaterialTheme.typography.bodyMedium)
+                for (cid in node.childIds) {
+                    val action = store.nodeOrNull(cid) ?: continue
+                    val role = action.string("role", "normal")
+                    TextButton(
+                        onClick = {
+                            store.emitTreeEvent(action.id, "press", null)
+                            store.emitTreeEvent(node.id, "dismiss", null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            action.string("label"),
+                            color = if (role == "destructive") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = { store.emitTreeEvent(node.id, "dismiss", null) },
+            title = { Text(title) },
+            text = if (!message.isNullOrEmpty()) {
+                { Text(message) }
+            } else null,
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (cid in node.childIds) {
+                        val action = store.nodeOrNull(cid) ?: continue
+                        val role = action.string("role", "normal")
+                        TextButton(
+                            onClick = {
+                                store.emitTreeEvent(action.id, "press", null)
+                                store.emitTreeEvent(node.id, "dismiss", null)
+                            },
+                        ) {
+                            Text(
+                                action.string("label"),
+                                color = if (role == "destructive") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+}

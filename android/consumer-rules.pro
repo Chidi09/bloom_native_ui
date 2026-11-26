@@ -1,0 +1,3 @@
+-keep class dev.bloom.nativeui.BloomNativeUiPlugin { *; }
+-keep class dev.bloom.nativeui.BloomNativeViewRegistry { *; }
+-keep class dev.bloom.nativeui.BloomNativeViewContext { *; }

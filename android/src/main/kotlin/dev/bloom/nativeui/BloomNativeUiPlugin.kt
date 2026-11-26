@@ -1,0 +1,98 @@
+package dev.bloom.nativeui
+
+import android.app.Activity
+import android.os.Build
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
+
+class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
+    private var channel: MethodChannel? = null
+    private var experiencesBridge: BloomNativeSystemExperiencesBridge? = null
+    private var applicationBridge: BloomNativeApplicationBridge? = null
+
+    internal companion object {
+        @Volatile
+        private var currentActivityRef: WeakReference<Activity>? = null
+
+        val currentActivity: Activity?
+            get() = currentActivityRef?.get()
+    }
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        val methodChannel = MethodChannel(
+            binding.binaryMessenger,
+            "dev.bloom.native_ui",
+        )
+        channel = methodChannel
+        methodChannel.setMethodCallHandler(this)
+
+        experiencesBridge = BloomNativeSystemExperiencesBridge(
+            context = binding.applicationContext,
+            messenger = binding.binaryMessenger,
+        )
+        applicationBridge = BloomNativeApplicationBridge(
+            context = binding.applicationContext,
+            messenger = binding.binaryMessenger,
+        )
+
+        val viewTypes = listOf(
+            "dev.bloom.native_ui/glass_panel",
+            "dev.bloom.native_ui/glass_button",
+            "dev.bloom.native_ui/glass_toggle",
+            "dev.bloom.native_ui/glass_segmented",
+            "dev.bloom.native_ui/glass_tab_bar",
+            "dev.bloom.native_ui/native_tree",
+        )
+        for (viewType in viewTypes) {
+            val content = bloomContentFor(viewType) ?: continue
+            binding.platformViewRegistry.registerViewFactory(
+                viewType,
+                BloomViewFactory(binding.binaryMessenger, viewType, content),
+            )
+        }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "capabilities") {
+            result.success(
+                mapOf(
+                    "platform" to "android",
+                    "nativeViews" to true,
+                    "nativeGlass" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S),
+                    "osVersion" to Build.VERSION.SDK_INT,
+                ),
+            )
+        } else {
+            result.notImplemented()
+        }
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel?.setMethodCallHandler(null)
+        channel = null
+        experiencesBridge?.dispose()
+        experiencesBridge = null
+        applicationBridge?.dispose()
+        applicationBridge = null
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        currentActivityRef = WeakReference(binding.activity)
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        currentActivityRef = null
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        currentActivityRef = WeakReference(binding.activity)
+    }
+
+    override fun onDetachedFromActivity() {
+        currentActivityRef = null
+    }
+}
