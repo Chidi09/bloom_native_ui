@@ -1,0 +1,16 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+pubspec.lock
+example/.dart_tool/
+example/build/
+example/pubspec.lock
+.gradle/
+.idea/
+*.iml
+.DS_Store
+local.properties
+android/.gradle/
+android/build/

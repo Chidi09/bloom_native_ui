@@ -1,0 +1,18 @@
+name: bloom_native_ui_example
+description: Demo of bloom_native_ui. Run `flutter create . --platforms=ios,android` once in this folder, then `flutter run`.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  bloom_native_ui:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
