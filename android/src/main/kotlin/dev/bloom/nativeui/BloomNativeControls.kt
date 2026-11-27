@@ -297,6 +297,7 @@ private fun BloomControlSlider(
     var revision by remember { mutableIntStateOf(0) }
     var isDragging by remember { mutableStateOf(false) }
     var lastBucket by remember { mutableIntStateOf(-1) }
+    var lastEmitTimeMs by remember { mutableLongStateOf(0L) }
     val ack = store.acknowledged(node.id)
     LaunchedEffect(propValue, ack) {
         if (ack >= revision) localValue = propValue.toDouble()
@@ -332,11 +333,16 @@ private fun BloomControlSlider(
                     lastBucket = bucket
                 }
                 localValue = next.toDouble()
-                revision = store.emitTreeEvent(node.id, "change", next.toDouble())
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastEmitTimeMs >= 16L || next <= min || next >= max) {
+                    lastEmitTimeMs = now
+                    revision = store.emitTreeEvent(node.id, "change", next.toDouble())
+                }
             },
             onValueChangeFinished = {
                 isDragging = false
                 lastBucket = -1
+                revision = store.emitTreeEvent(node.id, "change", localValue)
                 store.emitTreeEvent(node.id, "editing", false)
             },
             valueRange = min..max,

@@ -64,6 +64,8 @@ dependencies {
     implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
+    implementation("androidx.media3:media3-datasource:1.8.0")
+    implementation("androidx.media3:media3-database:1.8.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.credentials:credentials:1.5.0")
 

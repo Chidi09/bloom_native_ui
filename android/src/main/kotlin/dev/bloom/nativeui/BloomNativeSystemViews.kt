@@ -156,6 +156,7 @@ private fun BloomAndroidWebView(
     )
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun BloomAndroidVideoView(
     node: BloomTreeNode,
@@ -164,13 +165,18 @@ private fun BloomAndroidVideoView(
 ) {
     val context = LocalContext.current
     val url = node.string("url")
-    val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            repeatMode = if (node.bool("loop")) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
-            playWhenReady = node.bool("autoplay")
-            prepare()
-        }
+    val loop = node.bool("loop")
+    val autoplay = node.bool("autoplay")
+    val showControls = node.bool("showControls", true)
+    val player = remember(context) {
+        BloomVideoEngine.acquirePlayer(context)
+    }
+
+    LaunchedEffect(player, url, loop, autoplay) {
+        player.setMediaItem(MediaItem.fromUri(url))
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        player.playWhenReady = autoplay
+        player.prepare()
     }
 
     DisposableEffect(player) {
@@ -188,7 +194,7 @@ private fun BloomAndroidVideoView(
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.release()
+            BloomVideoEngine.releasePlayer(player)
         }
     }
 
@@ -197,8 +203,13 @@ private fun BloomAndroidVideoView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player
-                    useController = node.bool("showControls", true)
+                    useController = showControls
+                    setKeepContentOnPlayerReset(true)
                 }
+            },
+            update = { view ->
+                if (view.player !== player) view.player = player
+                view.useController = showControls
             },
             modifier = Modifier.fillMaxSize(),
         )

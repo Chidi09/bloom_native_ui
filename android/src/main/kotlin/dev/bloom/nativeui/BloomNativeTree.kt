@@ -18,8 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -147,7 +152,18 @@ internal fun BloomTreeNodeView(
             }
         }
         "stack" -> {
-            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            val align = when (node.string("alignment", "center")) {
+                "topLeading", "topStart" -> Alignment.TopStart
+                "topCenter", "top" -> Alignment.TopCenter
+                "topTrailing", "topEnd" -> Alignment.TopEnd
+                "leading", "centerStart" -> Alignment.CenterStart
+                "trailing", "centerEnd" -> Alignment.CenterEnd
+                "bottomLeading", "bottomStart" -> Alignment.BottomStart
+                "bottomCenter", "bottom" -> Alignment.BottomCenter
+                "bottomTrailing", "bottomEnd" -> Alignment.BottomEnd
+                else -> Alignment.Center
+            }
+            Box(modifier = modifier, contentAlignment = align) {
                 for (childId in node.childIds) {
                     BloomTreeNodeById(id = childId, store = store)
                 }
@@ -183,7 +199,9 @@ internal fun BloomTreeNodeView(
         }
         "background" -> {
             val bg = node.color("color") ?: Color.Transparent
-            Box(modifier = modifier.background(bg)) {
+            val radius = node.double("cornerRadius", 0.0).coerceAtLeast(0.0).dp
+            val m = if (radius > 0.dp) modifier.clip(RoundedCornerShape(radius)).background(bg) else modifier.background(bg)
+            Box(modifier = m) {
                 BloomTreeSlot(node, "content", store)
             }
         }
@@ -404,13 +422,22 @@ private fun BloomTreeScroll(
         }
     }
 
+    val context = LocalContext.current
+    LaunchedEffect(listState, itemIds) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { lastIndex ->
+                prefetchUpcomingImages(context, store, itemIds, lastIndex)
+            }
+    }
+
     if (isHorizontal) {
         LazyRow(
             state = listState,
             flingBehavior = snapBehavior ?: androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior(),
             modifier = modifier,
         ) {
-            items(itemIds, key = { it }) { cid ->
+            items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
                 BloomTreeNodeById(id = cid, store = store)
             }
         }
@@ -420,13 +447,14 @@ private fun BloomTreeScroll(
             flingBehavior = snapBehavior ?: androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior(),
             modifier = modifier,
         ) {
-            items(itemIds, key = { it }) { cid ->
+            items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
                 BloomTreeNodeById(id = cid, store = store)
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomTreeList(
     node: BloomTreeNode,
@@ -439,13 +467,104 @@ private fun BloomTreeList(
         else -> 12.dp
     }
     val bottomInset = LocalBloomBottomBarInset.current
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    LaunchedEffect(listState, node.childIds) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .distinctUntilChanged()
+            .collect { lastIndex ->
+                prefetchUpcomingImages(context, store, node.childIds, lastIndex)
+            }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        items(node.childIds, key = { it }) { childId ->
-            BloomTreeNodeById(id = childId, store = store)
+        for (childId in node.childIds) {
+            val childNode = store.nodeOrNull(childId)
+            if (childNode != null && childNode.type == "section") {
+                val title = childNode.nullableString("title")
+                val footer = childNode.nullableString("footer")
+                if (!title.isNullOrEmpty()) {
+                    item(key = "${childNode.id}:title", contentType = "sectionHeader") {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                val sectionChildren = childNode.childIds
+                itemsIndexed(
+                    items = sectionChildren,
+                    key = { _, cid -> cid },
+                    contentType = { _, cid -> store.nodeOrNull(cid)?.type },
+                ) { index, cid ->
+                    val shape = ListItemDefaults.segmentedShapes(
+                        index = index,
+                        count = sectionChildren.size,
+                    ).shape
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = shape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            BloomTreeNodeById(id = cid, store = store)
+                        }
+                    }
+                }
+                if (!footer.isNullOrEmpty()) {
+                    item(key = "${childNode.id}:footer", contentType = "sectionFooter") {
+                        Text(
+                            text = footer,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            } else {
+                item(key = childId, contentType = childNode?.type) {
+                    BloomTreeNodeById(id = childId, store = store)
+                }
+            }
+        }
+    }
+}
+
+private suspend fun prefetchUpcomingImages(
+    context: android.content.Context,
+    store: BloomTreeStore,
+    itemIds: List<String>,
+    lastVisibleIndex: Int,
+) {
+    if (itemIds.isEmpty()) return
+    val urls = ArrayList<String>(4)
+    val start = (lastVisibleIndex + 1).coerceAtLeast(0)
+    val end = (lastVisibleIndex + 5).coerceAtMost(itemIds.lastIndex)
+    if (start > end) return
+
+    fun collectUrls(id: String, depth: Int) {
+        if (depth > 3 || urls.size >= 4) return
+        val n = store.nodeOrNull(id) ?: return
+        if (n.type == "asyncImage") {
+            val u = n.string("url")
+            if (u.startsWith("http")) urls.add(u)
+        }
+        for (cid in n.childIds) collectUrls(cid, depth + 1)
+        for (sid in n.slotIds.values) collectUrls(sid, depth + 1)
+    }
+
+    for (i in start..end) collectUrls(itemIds[i], 0)
+    if (urls.isNotEmpty()) {
+        withContext(Dispatchers.IO) {
+            for (u in urls) BloomImageLoader.load(context, u, null, 400, 400)
         }
     }
 }

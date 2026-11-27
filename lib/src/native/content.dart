@@ -184,7 +184,16 @@ class BloomNativeRow extends BloomNativeNode {
 }
 
 class BloomNativeStack extends BloomNativeNode {
-  BloomNativeStack({super.key, required super.children}) : super(type: 'stack');
+  BloomNativeStack({
+    super.key,
+    String alignment = 'center',
+    required super.children,
+  }) : super(
+          type: 'stack',
+          props: {
+            if (alignment != 'center') 'alignment': alignment,
+          },
+        );
 }
 
 class BloomNativeSpacer extends BloomNativeNode {
@@ -436,11 +445,19 @@ extension BloomNativeLayout on BloomNativeNode {
         'content': this
       });
 
-  BloomNativeNode background(Color color, {String? key}) => BloomNativeNode(
-      type: 'background',
-      key: key,
-      props: {'color': color.toARGB32()},
-      slots: {'content': this});
+  BloomNativeNode background(
+    Color color, {
+    double cornerRadius = 0,
+    String? key,
+  }) =>
+      BloomNativeNode(
+          type: 'background',
+          key: key,
+          props: {
+            'color': color.toARGB32(),
+            if (cornerRadius > 0) 'cornerRadius': cornerRadius,
+          },
+          slots: {'content': this});
 
   BloomNativeNode accessibility({
     String? key,

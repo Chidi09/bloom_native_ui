@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Widget, WidgetsFlutterBinding;
@@ -58,20 +60,29 @@ abstract final class BloomNativeUi {
   static const MethodChannel _channel = MethodChannel('dev.bloom.native_ui');
   static Future<BloomNativeUiCapabilities>? _capabilitiesFuture;
 
-  /// Prepares the Flutter glass renderer (preloads its shaders).
+  /// Prepares the Flutter glass renderer without blocking app startup.
   ///
-  /// Call once before [runApp]; it never blocks the first frame.
-  ///
-  /// ```dart
-  /// Future<void> main() async {
-  ///   WidgetsFlutterBinding.ensureInitialized();
-  ///   await BloomNativeUi.initialize();
-  ///   runApp(BloomNativeUi.wrap(const MyApp()));
-  /// }
-  /// ```
+  /// Call once before [runApp]; native views render immediately while optional
+  /// Flutter glass shaders warm up asynchronously in the background.
   static Future<void> initialize() {
     WidgetsFlutterBinding.ensureInitialized();
-    return LiquidGlassWidgets.initialize();
+    unawaited(LiquidGlassWidgets.initialize().catchError((_) {}));
+    return Future<void>.value();
+  }
+
+  /// Pre-warms and caches the leading bytes of [urls] on the native video
+  /// engine so playback starts immediately when a [BloomNativeVideo] mounts.
+  static Future<void> preloadVideos(List<Uri> urls) async {
+    if (urls.isEmpty || kIsWeb) return;
+    try {
+      await _channel.invokeMethod<void>('preloadVideos', {
+        'urls': [for (final u in urls) u.toString()],
+      });
+    } on MissingPluginException {
+      // Safe no-op in widget tests or unsupported platforms.
+    } on PlatformException {
+      // Best-effort preload; playback still streams normally.
+    }
   }
 
   /// Wraps the app so glass panels and tab bars get the full blur and

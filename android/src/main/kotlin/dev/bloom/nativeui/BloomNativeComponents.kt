@@ -116,7 +116,7 @@ internal fun bloomComponentView(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(node.double("spacing", 8.0).dp),
         ) {
-            items(node.childIds, key = { it }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     }
     "lazyHStack" -> {
@@ -124,7 +124,7 @@ internal fun bloomComponentView(
             modifier = modifier,
             horizontalArrangement = Arrangement.spacedBy(node.double("spacing", 8.0).dp),
         ) {
-            items(node.childIds, key = { it }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     }
     "table" -> BloomTableComponent(node, store, modifier)

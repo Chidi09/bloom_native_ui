@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../capabilities.dart';
 import 'maps.dart';
 import 'node.dart';
 
@@ -337,12 +338,17 @@ enum BloomNativePictureInPictureState {
 /// Native AVKit playback. PiP also requires a compatible device, an audio
 /// playback session and the host's Audio/AirPlay/Picture in Picture background mode.
 class BloomNativeVideo extends BloomNativeNode {
+  /// Preloads the leading media segments for [urls] into the native disk cache.
+  static Future<void> preload(List<Uri> urls) =>
+      BloomNativeUi.preloadVideos(urls);
+
   BloomNativeVideo({
     super.key,
     required Uri url,
     bool autoplay = false,
     bool showControls = true,
     bool loop = false,
+    String surfaceMode = 'texture',
     bool allowsPictureInPicture = true,
     bool automaticallyStartsPictureInPicture = false,
     bool entersFullScreenWhenPlaybackBegins = false,
@@ -358,6 +364,7 @@ class BloomNativeVideo extends BloomNativeNode {
             'autoplay': autoplay,
             'showControls': showControls,
             'loop': loop,
+            'surfaceMode': surfaceMode,
             'observesPlayback': onPlaybackState != null,
             'allowsPictureInPicture': allowsPictureInPicture,
             'automaticallyStartsPictureInPicture':

@@ -8,9 +8,16 @@ import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.ripple
+import androidx.compose.material3.toShape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +37,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -99,15 +108,29 @@ internal fun bloomEffectView(
             "light" -> false
             else -> isSystemInDarkTheme()
         }
-        val scheme = if (dark) darkColorScheme() else lightColorScheme()
+        val scheme = if (dark) {
+            darkColorScheme()
+        } else {
+            lightColorScheme(
+                background = Color(0xFFFFFFFF),
+                surface = Color(0xFFFFFFFF),
+                surfaceContainerLowest = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFFF6F8FC),
+                surfaceContainer = Color(0xFFEDF2FA),
+            )
+        }
         MaterialTheme(colorScheme = scheme) {
-            BloomTreeSlot(node, "content", store, modifier)
+            Surface(color = MaterialTheme.colorScheme.background, modifier = modifier) {
+                BloomTreeSlot(node, "content", store)
+            }
         }
     }
     "effect.clip" -> {
         val radius = node.double("cornerRadius", 16.0).coerceAtLeast(0.0).dp
         BloomTreeSlot(node, "content", store, modifier.clip(RoundedCornerShape(radius)))
     }
+    "effect.clipShape" -> BloomClipShapeEffect(node, store, modifier)
+    "effect.tap" -> BloomTapEffect(node, store, modifier)
     "effect.drag" -> BloomDragSourceEffect(node, store, modifier)
     "effect.drop" -> BloomDropTargetEffect(node, store, modifier)
     "effect.windowActivity" -> BloomWindowActivityEffect(node, store, modifier)
@@ -362,6 +385,57 @@ private fun BloomTranslationView(
         }
     }
     BloomTreeSlot(node, "content", store, modifier)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BloomClipShapeEffect(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val shape = when (node.string("shape", "roundedRectangle")) {
+        "circle" -> CircleShape
+        "pill" -> MaterialShapes.Pill.toShape()
+        "oval" -> MaterialShapes.Oval.toShape()
+        "arch" -> MaterialShapes.Arch.toShape()
+        "clover4Leaf" -> MaterialShapes.Clover4Leaf.toShape()
+        "clover8Leaf" -> MaterialShapes.Clover8Leaf.toShape()
+        "cookie4Sided" -> MaterialShapes.Cookie4Sided.toShape()
+        "cookie6Sided" -> MaterialShapes.Cookie6Sided.toShape()
+        "cookie7Sided" -> MaterialShapes.Cookie7Sided.toShape()
+        "cookie9Sided" -> MaterialShapes.Cookie9Sided.toShape()
+        "cookie12Sided" -> MaterialShapes.Cookie12Sided.toShape()
+        "softBurst" -> MaterialShapes.SoftBurst.toShape()
+        "sunny" -> MaterialShapes.Sunny.toShape()
+        "ghostish" -> MaterialShapes.Ghostish.toShape()
+        "slanted" -> MaterialShapes.Slanted.toShape()
+        else -> RoundedCornerShape(node.double("cornerRadius", 16.0).coerceAtLeast(0.0).dp)
+    }
+    BloomTreeSlot(node, "content", store, modifier.clip(shape))
+}
+
+@Composable
+private fun BloomTapEffect(
+    node: BloomTreeNode,
+    store: BloomTreeStore,
+    modifier: Modifier,
+) {
+    val enabled = !LocalBloomDisabled.current
+    val haptics = node.bool("haptics", true)
+    val view = LocalView.current
+    val interactionSource = remember(node.id) { MutableInteractionSource() }
+    val tapMod = modifier
+        .bloomPressScale(interactionSource = interactionSource, enabled = enabled)
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = ripple(),
+        ) {
+            if (haptics) BloomHaptics.tap(view)
+            store.emitTreeEvent(node.id, "tap", null)
+        }
+    BloomTreeSlot(node, "content", store, tapMod)
 }
 
 internal fun isReduceMotionEnabled(context: android.content.Context): Boolean {

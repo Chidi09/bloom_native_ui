@@ -11,6 +11,7 @@ import java.lang.ref.WeakReference
 
 class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
     private var channel: MethodChannel? = null
+    private var appContext: android.content.Context? = null
     private var experiencesBridge: BloomNativeSystemExperiencesBridge? = null
     private var applicationBridge: BloomNativeApplicationBridge? = null
 
@@ -23,6 +24,9 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        appContext = binding.applicationContext
+        BloomVideoEngine.warmUp(binding.applicationContext)
+
         val methodChannel = MethodChannel(
             binding.binaryMessenger,
             "dev.bloom.native_ui",
@@ -57,8 +61,8 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method == "capabilities") {
-            result.success(
+        when (call.method) {
+            "capabilities" -> result.success(
                 mapOf(
                     "platform" to "android",
                     "nativeViews" to true,
@@ -66,8 +70,15 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                     "osVersion" to Build.VERSION.SDK_INT,
                 ),
             )
-        } else {
-            result.notImplemented()
+            "preloadVideos" -> {
+                val ctx = appContext
+                val urls = (call.argument<List<*>>("urls"))?.filterIsInstance<String>() ?: emptyList()
+                if (ctx != null && urls.isNotEmpty()) {
+                    BloomVideoEngine.preload(ctx, urls)
+                }
+                result.success(null)
+            }
+            else -> result.notImplemented()
         }
     }
 

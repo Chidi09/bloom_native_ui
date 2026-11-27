@@ -92,6 +92,7 @@ internal object BloomIconMapper {
         "phone.fill" to Icons.Rounded.Call,
         "play" to Icons.Rounded.PlayArrow,
         "play.fill" to Icons.Rounded.PlayArrow,
+        "play.rectangle" to Icons.Rounded.PlayArrow,
         "pencil" to Icons.Rounded.Edit,
         "pencil.circle" to Icons.Rounded.Create,
         "trash" to Icons.Rounded.Delete,

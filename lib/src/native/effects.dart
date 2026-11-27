@@ -16,6 +16,27 @@ enum BloomNativeEdge {
 
 enum BloomNativeColorScheme { system, light, dark }
 
+/// Organic and geometric clip shapes backed by Material 3 Expressive
+/// `MaterialShapes` on Android and SwiftUI `Shape` on iOS.
+enum BloomNativeClipShape {
+  roundedRectangle,
+  circle,
+  pill,
+  oval,
+  arch,
+  clover4Leaf,
+  clover8Leaf,
+  cookie4Sided,
+  cookie6Sided,
+  cookie7Sided,
+  cookie9Sided,
+  cookie12Sided,
+  softBurst,
+  sunny,
+  ghostish,
+  slanted,
+}
+
 /// Horizontal placement for an iOS 26 safe-area bar (leading or trailing).
 enum BloomNativeSafeAreaBarHorizontal { leading, trailing }
 
@@ -215,6 +236,31 @@ extension BloomNativeEffects on BloomNativeNode {
           key: key,
           props: {'cornerRadius': cornerRadius},
           slots: {'content': this});
+
+  /// Clips this node using an expressive organic or geometric shape.
+  BloomNativeNode clipShape(
+    BloomNativeClipShape shape, {
+    double cornerRadius = 16,
+    String? key,
+  }) =>
+      BloomNativeNode(
+          type: 'effect.clipShape',
+          key: key,
+          props: {'shape': shape.name, 'cornerRadius': cornerRadius},
+          slots: {'content': this});
+
+  /// Attaches a native frame-0 tap handler with GPU press-scale and haptics.
+  BloomNativeNode onTap(
+    VoidCallback onPressed, {
+    bool haptics = true,
+    String? key,
+  }) =>
+      BloomNativeNode(
+          type: 'effect.tap',
+          key: key,
+          props: {'haptics': haptics},
+          slots: {'content': this},
+          events: {'tap': (_) => onPressed()});
 
   /// Reports window active/focus state changes (SwiftUI `@Environment(\.appearsActive)`
   /// / Android lifecycle active state).
