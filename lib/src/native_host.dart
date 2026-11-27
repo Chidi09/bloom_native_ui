@@ -99,7 +99,7 @@ class _NativeViewHostState extends State<NativeViewHost> {
   @override
   void didUpdateWidget(covariant NativeViewHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_deepEqual(oldWidget.props, widget.props)) {
+    if (widget.patchBuilder != null || !_deepEqual(oldWidget.props, widget.props)) {
       _updateNativeProps();
     }
   }
@@ -112,9 +112,6 @@ class _NativeViewHostState extends State<NativeViewHost> {
       return;
     }
     final previousProps = _lastSentProps;
-    if (previousProps != null && _deepEqual(previousProps, nextProps)) {
-      return;
-    }
     final patchBuilder = widget.patchBuilder;
     if (patchBuilder != null && previousProps != null) {
       final patch = patchBuilder(previousProps, nextProps);
@@ -122,6 +119,9 @@ class _NativeViewHostState extends State<NativeViewHost> {
       _pendingProps = null;
       if (patch == null) return;
       _sendPatchOrFallback(channel, patch, nextProps);
+      return;
+    }
+    if (previousProps != null && _deepEqual(previousProps, nextProps)) {
       return;
     }
     _lastSentProps = nextProps;

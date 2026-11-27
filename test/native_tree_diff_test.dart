@@ -80,4 +80,57 @@ void main() {
     expect(diff.updated.keys, contains('root'));
     expect(diff.updated.containsKey('root/k:keep'), isFalse);
   });
+
+  test('BloomNativeTreeDiffer caches snapshots across consecutive frames', () {
+    final differ = BloomNativeTreeDiffer();
+    final tree0 = BloomNativeTree(
+      BloomNativeColumn(children: [
+        BloomNativeText('Static', key: 'static'),
+        BloomNativeText('v0', key: 'count'),
+      ]),
+    );
+    final tree1 = BloomNativeTree(
+      BloomNativeColumn(children: [
+        BloomNativeText('Static', key: 'static'),
+        BloomNativeText('v1', key: 'count'),
+      ]),
+    );
+    final tree2 = BloomNativeTree(
+      BloomNativeColumn(children: [
+        BloomNativeText('Static', key: 'static'),
+      ]),
+    );
+
+    final props0 = <String, Object?>{
+      'root': tree0.root,
+      'acknowledged': <String, int>{},
+      'layoutDirection': 'ltr',
+    };
+    final props1 = <String, Object?>{
+      'root': tree1.root,
+      'acknowledged': <String, int>{'root/k:count': 1},
+      'layoutDirection': 'ltr',
+    };
+    final props2 = <String, Object?>{
+      'root': tree2.root,
+      'acknowledged': <String, int>{'root/k:count': 1},
+      'layoutDirection': 'ltr',
+    };
+
+    expect(differ.diff(props0, props0), isNull);
+    final d1 = differ.diff(props0, props1);
+    expect(d1, isNotNull);
+    expect(d1!.updated.keys, ['root/k:count']);
+    expect(d1.acknowledged, {'root/k:count': 1});
+
+    expect(differ.diff(props1, props1), isNull);
+
+    final d2 = differ.diff(props1, props2);
+    expect(d2, isNotNull);
+    expect(d2!.removed, ['root/k:count']);
+    expect(d2.updated.keys, contains('root'));
+
+    differ.reset();
+    expect(differ.diff(props2, props2), isNull);
+  });
 }

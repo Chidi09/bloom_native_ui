@@ -43,6 +43,7 @@ class BloomNativeView extends StatefulWidget {
 class _BloomNativeViewState extends State<BloomNativeView> {
   final _events = NativeEventState();
   final _systemUiLeases = <String, Object>{};
+  final _differ = BloomNativeTreeDiffer();
 
   void _handleSystemUi(Object? payload) {
     if (payload is! Map ||
@@ -80,6 +81,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
   Widget build(BuildContext context) {
     if (!BloomNativeUi.isNativeSupported) {
       _events.clear();
+      _differ.reset();
       for (final lease in _systemUiLeases.values) {
         NativeSystemUiLeases.release(lease);
       }
@@ -96,7 +98,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
           viewType: 'dev.bloom.native_ui/native_tree',
           claimGestures: widget.gestureMode == BloomNativeGestureMode.exclusive,
           patchBuilder: (previous, next) =>
-              BloomNativeTreeDiff.compute(previous, next)?.toMap(),
+              _differ.diff(previous, next)?.toMap(),
           props: {
             'root': tree.root,
             'acknowledged': _events.snapshot,

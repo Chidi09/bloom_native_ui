@@ -71,7 +71,22 @@ class BloomNativeTreeDiff {
 
     final prevSnapshot = BloomNativeTreeSnapshot.fromRoot(prevRoot);
     final nextSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
+    return _computeFromSnapshots(
+      prevSnapshot,
+      nextSnapshot,
+      previousProps,
+      nextProps,
+      nextRoot['id'] as String? ?? 'root',
+    );
+  }
 
+  static BloomNativeTreeDiff? _computeFromSnapshots(
+    BloomNativeTreeSnapshot prevSnapshot,
+    BloomNativeTreeSnapshot nextSnapshot,
+    Map<String, Object?> previousProps,
+    Map<String, Object?> nextProps,
+    String rootId,
+  ) {
     final updated = <String, Map<String, Object?>>{};
     for (final entry in nextSnapshot.nodes.entries) {
       final prevNode = prevSnapshot.nodes[entry.key];
@@ -112,7 +127,7 @@ class BloomNativeTreeDiff {
     final diff = BloomNativeTreeDiff._(
       updated: updated,
       removed: removed,
-      rootId: nextRoot['id'] as String? ?? 'root',
+      rootId: rootId,
       acknowledged: ackDelta,
       layoutDirection: dirChanged ? nextDirection : null,
       locale: localeChanged ? (nextLocale ?? '') : null,
@@ -142,4 +157,49 @@ class BloomNativeTreeDiff {
         if (layoutDirection != null) 'layoutDirection': layoutDirection,
         if (locale != null) 'locale': locale,
       };
+}
+
+/// Stateful single-pass tree differ that caches the previous
+/// [BloomNativeTreeSnapshot] so consecutive frames flatten only the next tree.
+class BloomNativeTreeDiffer {
+  BloomNativeTreeSnapshot? _lastSnapshot;
+
+  /// Computes an incremental diff using the cached previous snapshot when
+  /// available, then caches the next snapshot for the following frame.
+  BloomNativeTreeDiff? diff(
+    Map<String, Object?> previousProps,
+    Map<String, Object?> nextProps,
+  ) {
+    final nextRoot = nextProps['root'];
+    if (nextRoot is! Map<String, Object?>) {
+      _lastSnapshot = null;
+      return null;
+    }
+
+    final prevSnapshot = _lastSnapshot ??
+        (previousProps['root'] is Map<String, Object?>
+            ? BloomNativeTreeSnapshot.fromRoot(
+                previousProps['root'] as Map<String, Object?>,
+              )
+            : null);
+    if (prevSnapshot == null) {
+      _lastSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
+      return null;
+    }
+
+    final nextSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
+    _lastSnapshot = nextSnapshot;
+    return BloomNativeTreeDiff._computeFromSnapshots(
+      prevSnapshot,
+      nextSnapshot,
+      previousProps,
+      nextProps,
+      nextRoot['id'] as String? ?? 'root',
+    );
+  }
+
+  /// Clears the cached snapshot, e.g. when native hosting is disabled.
+  void reset() {
+    _lastSnapshot = null;
+  }
 }
