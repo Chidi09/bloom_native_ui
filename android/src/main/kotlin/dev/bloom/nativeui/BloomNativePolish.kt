@@ -1,0 +1,264 @@
+package dev.bloom.nativeui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.util.LruCache
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+internal val LocalBloomReduceMotion = staticCompositionLocalOf { false }
+
+/**
+ * Shared spring motion curves for Material 3 Expressive-grade responsiveness
+ * with automatic `snap()` fallback when system Reduce Motion is enabled.
+ */
+internal object BloomMotion {
+    fun <T> spatial(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap()
+        else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+
+    fun <T> effects(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap()
+        else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+
+    fun pressScaleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+        if (reduceMotion) snap()
+        else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+}
+
+/**
+ * Hardware-tuned haptic feedback mapped to Android's native haptic vocabulary
+ * (API 30+ CONFIRM/REJECT, API 34+ TOGGLE/SEGMENT ticks, with safe fallbacks).
+ */
+internal object BloomHaptics {
+    fun tap(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+    }
+
+    fun confirm(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun reject(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun toggle(view: View, on: Boolean) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun tick(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun frequentTick(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun longPress(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+}
+
+/**
+ * GPU-only press-scale spring modifier (`graphicsLayer` only, zero layout/recomposition).
+ */
+internal fun Modifier.bloomPressScale(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.97f,
+): Modifier = composed {
+    val reduceMotion = LocalBloomReduceMotion.current
+    if (!enabled || reduceMotion) return@composed this
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = BloomMotion.pressScaleSpec(false),
+        label = "bloomPressScale",
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Byte-budgeted decoded [ImageBitmap] cache with in-flight deduplication and
+ * `inSampleSize` downsampling so scrolling grids stay at 120Hz without GC spikes.
+ */
+internal object BloomImageLoader {
+    private val cacheSizeBytes = minOf(
+        24 * 1024 * 1024,
+        (Runtime.getRuntime().maxMemory() / 8L).toInt().coerceAtLeast(4 * 1024 * 1024),
+    )
+
+    private val cache = object : LruCache<String, ImageBitmap>(cacheSizeBytes) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1)
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
+
+    fun cached(key: String): ImageBitmap? = cache.get(key)
+
+    fun computeSampleSize(
+        srcWidth: Int,
+        srcHeight: Int,
+        reqWidth: Int,
+        reqHeight: Int,
+    ): Int {
+        if (srcWidth <= 0 || srcHeight <= 0 || reqWidth <= 0 || reqHeight <= 0) return 1
+        var inSampleSize = 1
+        if (srcHeight > reqHeight || srcWidth > reqWidth) {
+            val halfHeight = srcHeight / 2
+            val halfWidth = srcWidth / 2
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2
+            }
+        }
+        return inSampleSize
+    }
+
+    suspend fun load(
+        context: Context,
+        url: String?,
+        assetName: String?,
+        reqWidthPx: Int?,
+        reqHeightPx: Int?,
+    ): ImageBitmap? {
+        val key = url ?: assetName ?: return null
+        cache.get(key)?.let { return it }
+
+        val existing = inFlight[key]
+        if (existing != null) return existing.await()
+
+        val created = scope.async {
+            try {
+                val bmp = when {
+                    url != null -> decodeUrl(url, reqWidthPx, reqHeightPx)
+                    assetName != null -> decodeAsset(context, assetName, reqWidthPx, reqHeightPx)
+                    else -> null
+                }?.asImageBitmap()
+                if (bmp != null) cache.put(key, bmp)
+                bmp
+            } finally {
+                inFlight.remove(key)
+            }
+        }
+        val raced = inFlight.putIfAbsent(key, created)
+        return (raced ?: created).await()
+    }
+
+    private suspend fun decodeUrl(
+        urlStr: String,
+        reqWidthPx: Int?,
+        reqHeightPx: Int?,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = true
+            }
+            try {
+                val bytes = conn.inputStream.use { it.readBytes() }
+                decodeBytes(bytes, reqWidthPx, reqHeightPx)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun decodeAsset(
+        context: Context,
+        assetName: String,
+        reqWidthPx: Int?,
+        reqHeightPx: Int?,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val resId = context.resources.getIdentifier(assetName, "drawable", context.packageName)
+            if (resId == 0) return@runCatching null
+            if (reqWidthPx != null && reqHeightPx != null && reqWidthPx > 0 && reqHeightPx > 0) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeResource(context.resources, resId, bounds)
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, reqWidthPx, reqHeightPx)
+                }
+                BitmapFactory.decodeResource(context.resources, resId, opts)
+            } else {
+                BitmapFactory.decodeResource(context.resources, resId)
+            }
+        }.getOrNull()
+    }
+
+    private fun decodeBytes(
+        bytes: ByteArray,
+        reqWidthPx: Int?,
+        reqHeightPx: Int?,
+    ): Bitmap? {
+        if (bytes.isEmpty()) return null
+        return if (reqWidthPx != null && reqHeightPx != null && reqWidthPx > 0 && reqHeightPx > 0) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, reqWidthPx, reqHeightPx)
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        } else {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }
+}

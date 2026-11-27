@@ -1,7 +1,15 @@
 package dev.bloom.nativeui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,19 +55,22 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.WindowSizeClass
+import kotlin.coroutines.cancellation.CancellationException
 
 @Composable
 internal fun bloomNavigationView(
@@ -256,14 +267,55 @@ private fun BloomNavigationStackView(
     modifier: Modifier,
 ) {
     val path = node.stringList("path")
-    BackHandler(enabled = path.isNotEmpty()) {
-        val popped = path.dropLast(1)
-        store.emitTreeEvent(node.id, "path", popped)
+    val reduceMotion = LocalBloomReduceMotion.current
+    val view = LocalView.current
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backFromLeft by remember { mutableStateOf(true) }
+    var previousDepth by remember { mutableIntStateOf(path.size) }
+    val isPushing = path.size >= previousDepth
+    LaunchedEffect(path.size) { previousDepth = path.size }
+
+    PredictiveBackHandler(enabled = path.isNotEmpty()) { events ->
+        try {
+            events.collect { backEvent ->
+                backProgress = backEvent.progress
+                backFromLeft = backEvent.swipeEdge == 0
+            }
+            backProgress = 0f
+            BloomHaptics.tick(view)
+            store.emitTreeEvent(node.id, "path", path.dropLast(1))
+        } catch (e: CancellationException) {
+            backProgress = 0f
+            throw e
+        }
     }
 
     AnimatedContent(
         targetState = path.lastOrNull(),
-        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            if (reduceMotion) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else if (isPushing) {
+                (slideInHorizontally(BloomMotion.spatial(false)) { it } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(BloomMotion.spatial(false)) { -(it * 0.22f).toInt() } + fadeOut(tween(180)))
+            } else {
+                (slideInHorizontally(BloomMotion.spatial(false)) { -(it * 0.22f).toInt() } + fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(BloomMotion.spatial(false)) { it } + fadeOut(tween(180)))
+            }
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                if (backProgress > 0f && !reduceMotion) {
+                    val scale = 1f - (backProgress * 0.08f)
+                    scaleX = scale
+                    scaleY = scale
+                    val shift = (if (backFromLeft) 1f else -1f) * backProgress * 24f * density
+                    translationX = shift
+                    shape = RoundedCornerShape((backProgress * 28f).dp)
+                    clip = true
+                }
+            },
         label = "navStack",
     ) { currentRoute ->
         if (currentRoute == null) {
@@ -294,9 +346,36 @@ private fun BloomNavigationLinkView(
     modifier: Modifier,
 ) {
     var pushed by remember { mutableStateOf(false) }
-    BackHandler(enabled = pushed) { pushed = false }
+    val reduceMotion = LocalBloomReduceMotion.current
+    val view = LocalView.current
+    var backProgress by remember { mutableFloatStateOf(0f) }
+
+    PredictiveBackHandler(enabled = pushed) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            backProgress = 0f
+            BloomHaptics.tick(view)
+            pushed = false
+        } catch (e: CancellationException) {
+            backProgress = 0f
+            throw e
+        }
+    }
+
     if (pushed) {
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (backProgress > 0f && !reduceMotion) {
+                        val scale = 1f - (backProgress * 0.08f)
+                        scaleX = scale
+                        scaleY = scale
+                        shape = RoundedCornerShape((backProgress * 28f).dp)
+                        clip = true
+                    }
+                },
+        ) {
             IconButton(onClick = { pushed = false }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
@@ -317,24 +396,27 @@ private fun BloomAdaptiveTabsView(
     store: BloomTreeStore,
     modifier: Modifier,
 ) {
-    val flatTabs = remember(node.childIds) {
-        val result = ArrayList<BloomTreeNode>()
-        for (cid in node.childIds) {
-            val child = store.nodeOrNull(cid) ?: continue
-            if (child.type == "tab") {
-                result.add(child)
-            } else if (child.type == "tabSection") {
-                for (tcid in child.childIds) {
-                    val tab = store.nodeOrNull(tcid)
-                    if (tab?.type == "tab") result.add(tab)
-                }
+    val flatTabs = ArrayList<BloomTreeNode>()
+    for (cid in node.childIds) {
+        val child = store.nodeState(cid)?.value ?: continue
+        if (child.type == "tab") {
+            flatTabs.add(child)
+        } else if (child.type == "tabSection") {
+            for (tcid in child.childIds) {
+                val tab = store.nodeState(tcid)?.value
+                if (tab?.type == "tab") flatTabs.add(tab)
             }
         }
-        result
     }
     val propSelected = node.string("value")
     var localSelected by remember { mutableStateOf(propSelected) }
-    LaunchedEffect(propSelected) { localSelected = propSelected }
+    var revision by remember { mutableIntStateOf(0) }
+    val ack = store.acknowledged(node.id)
+    LaunchedEffect(propSelected, ack) {
+        if (ack >= revision) localSelected = propSelected
+    }
+    val view = LocalView.current
+    val reduceMotion = LocalBloomReduceMotion.current
 
     val activeTab = flatTabs.firstOrNull { it.string("value") == localSelected } ?: flatTabs.firstOrNull()
     val hideBar = node.string("tabBarVisibility") == "hidden"
@@ -356,8 +438,11 @@ private fun BloomAdaptiveTabsView(
                 item(
                     selected = tabId == activeTab?.string("value"),
                     onClick = {
-                        localSelected = tabId
-                        store.emitTreeEvent(node.id, "select", tabId)
+                        if (localSelected != tabId) {
+                            BloomHaptics.tick(view)
+                            localSelected = tabId
+                            revision = store.emitTreeEvent(node.id, "select", tabId)
+                        }
                     },
                     icon = {
                         if (badge > 0) {
@@ -376,7 +461,16 @@ private fun BloomAdaptiveTabsView(
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (activeTab != null) {
-                    BloomTreeSlot(activeTab, "content", store)
+                    Crossfade(
+                        targetState = activeTab.id,
+                        animationSpec = if (reduceMotion) snap() else tween(140),
+                        label = "tabCrossfade",
+                    ) { tabNodeId ->
+                        val tabNode = store.nodeState(tabNodeId)?.value
+                        if (tabNode != null) {
+                            BloomTreeSlot(tabNode, "content", store)
+                        }
+                    }
                 }
             }
             if (node.slotIds.containsKey("bottomAccessory")) {
@@ -401,7 +495,9 @@ private fun BloomNavigationSplitView(
     modifier: Modifier,
 ) {
     val windowInfo = currentWindowAdaptiveInfo()
-    val isExpanded = windowInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
+    val isExpanded = windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
+        WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
+    )
     val showInspector = node.bool("inspectorPresented") && node.slotIds.containsKey("inspector")
 
     if (isExpanded) {

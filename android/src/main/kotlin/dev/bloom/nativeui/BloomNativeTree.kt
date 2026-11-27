@@ -48,7 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -311,7 +311,7 @@ private fun BloomAccessibilityWrapper(
     val actions = node.mapList("actions")
 
     val semMod = modifier.semantics(mergeDescendants = merge) {
-        if (hidden) invisibleToUser()
+        if (hidden) hideFromAccessibility()
         if (label != null) contentDescription = label
         if (value != null || hint != null) {
             stateDescription = listOfNotNull(value, hint).joinToString(", ")
@@ -371,6 +371,7 @@ private fun BloomTreeScroll(
     }
 
     LaunchedEffect(listState, itemIds) {
+        var previousVisible = emptySet<String>()
         snapshotFlow {
             val visible = listState.layoutInfo.visibleItemsInfo
             val visibleTargetIds = visible.mapNotNull { info ->
@@ -385,13 +386,19 @@ private fun BloomTreeScroll(
                 lastEmittedTarget = first
                 store.emitTreeEvent(node.id, "target", first)
             }
+            val currentSet = visibleTargets.toSet()
             for (cid in itemIds) {
                 val c = store.nodeOrNull(cid) ?: continue
                 if (c.type == "scrollTarget") {
                     val tid = c.string("targetId")
-                    store.emitTreeEvent(c.id, "visibility", tid in visibleTargets)
+                    val wasVisible = tid in previousVisible
+                    val isVisible = tid in currentSet
+                    if (wasVisible != isVisible) {
+                        store.emitTreeEvent(c.id, "visibility", isVisible)
+                    }
                 }
             }
+            previousVisible = currentSet
         }
     }
 

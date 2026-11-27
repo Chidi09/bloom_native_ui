@@ -4,6 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -26,8 +28,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
@@ -69,8 +69,8 @@ internal object BloomIconMapper {
         "xmark" to Icons.Rounded.Close,
         "xmark.circle" to Icons.Rounded.Clear,
         "xmark.circle.fill" to Icons.Rounded.Clear,
-        "chevron.left" to Icons.Rounded.KeyboardArrowLeft,
-        "chevron.right" to Icons.Rounded.KeyboardArrowRight,
+        "chevron.left" to Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+        "chevron.right" to Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         "chevron.up" to Icons.Rounded.KeyboardArrowUp,
         "chevron.down" to Icons.Rounded.KeyboardArrowDown,
         "arrow.left" to Icons.AutoMirrored.Rounded.ArrowBack,

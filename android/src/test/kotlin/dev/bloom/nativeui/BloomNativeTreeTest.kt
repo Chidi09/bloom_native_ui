@@ -103,6 +103,17 @@ class BloomNativeTreeTest {
         assertNotNull(BloomIconMapper.resolve("house"))
         assertNotNull(BloomIconMapper.resolve("magnifyingglass"))
         assertNotNull(BloomIconMapper.resolve("gearshape.fill"))
+        assertNotNull(BloomIconMapper.resolve("chevron.left"))
+        assertNotNull(BloomIconMapper.resolve("chevron.right"))
         assertNull(BloomIconMapper.resolve("nonexistent.symbol.xyz"))
+    }
+
+    @Test
+    fun imageLoaderComputeSampleSizeDownsamplesLargeImages() {
+        assertEquals(1, BloomImageLoader.computeSampleSize(200, 200, 200, 200))
+        assertEquals(1, BloomImageLoader.computeSampleSize(300, 300, 200, 200))
+        assertEquals(4, BloomImageLoader.computeSampleSize(800, 800, 200, 200))
+        assertEquals(8, BloomImageLoader.computeSampleSize(1600, 1600, 200, 200))
+        assertEquals(1, BloomImageLoader.computeSampleSize(0, 0, 200, 200))
     }
 }

@@ -1,13 +1,15 @@
 package dev.bloom.nativeui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -69,30 +71,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.URL
-
-private object BloomBitmapCache {
-    val cache = object : LruCache<String, ImageBitmap>(32) {}
-}
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun bloomComponentView(
@@ -181,29 +178,8 @@ private fun BloomAsyncImageComponent(node: BloomTreeNode, store: BloomTreeStore,
     val assetName = node.nullableString("assetName")
     val key = urlStr ?: assetName ?: ""
     val context = LocalContext.current
-    var bitmap by remember(key) { mutableStateOf(BloomBitmapCache.cache.get(key)) }
-    var failed by remember(key) { mutableStateOf(false) }
-
-    LaunchedEffect(key) {
-        if (bitmap == null && key.isNotEmpty()) {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    if (urlStr != null) {
-                        URL(urlStr).openStream().use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-                    } else if (assetName != null) {
-                        val resId = context.resources.getIdentifier(assetName, "drawable", context.packageName)
-                        if (resId != 0) BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap() else null
-                    } else null
-                }.getOrNull()
-            }
-            if (loaded != null) {
-                BloomBitmapCache.cache.put(key, loaded)
-                bitmap = loaded
-            } else {
-                failed = true
-            }
-        }
-    }
+    val density = LocalDensity.current
+    val reduceMotion = LocalBloomReduceMotion.current
 
     var sizedMod = modifier
     val w = (node.props["width"] as? Number)?.toDouble()
@@ -211,17 +187,53 @@ private fun BloomAsyncImageComponent(node: BloomTreeNode, store: BloomTreeStore,
     if (w != null && w >= 0) sizedMod = sizedMod.width(w.dp)
     if (h != null && h >= 0) sizedMod = sizedMod.height(h.dp)
 
+    val reqWidthPx = with(density) { w?.dp?.roundToPx() }
+    val reqHeightPx = with(density) { h?.dp?.roundToPx() }
+
+    val initialCached = remember(key) { if (key.isNotEmpty()) BloomImageLoader.cached(key) else null }
+    var bitmap by remember(key) { mutableStateOf(initialCached) }
+    var fromNetwork by remember(key) { mutableStateOf(false) }
+    var failed by remember(key) { mutableStateOf(false) }
+
+    LaunchedEffect(key, reqWidthPx, reqHeightPx) {
+        if (bitmap == null && key.isNotEmpty()) {
+            val loaded = BloomImageLoader.load(context, urlStr, assetName, reqWidthPx, reqHeightPx)
+            if (loaded != null) {
+                fromNetwork = true
+                bitmap = loaded
+            } else {
+                failed = true
+            }
+        }
+    }
+
+    val alpha by animateFloatAsState(
+        targetValue = if (bitmap != null) 1f else 0f,
+        animationSpec = if (!fromNetwork || reduceMotion) androidx.compose.animation.core.snap()
+        else androidx.compose.animation.core.tween(180),
+        label = "asyncImageAlpha",
+    )
+
     Box(modifier = sizedMod, contentAlignment = Alignment.Center) {
+        val resolved = bitmap
         when {
-            bitmap != null -> Image(
-                bitmap = bitmap!!,
+            resolved != null -> Image(
+                bitmap = resolved,
                 contentDescription = node.nullableString("accessibilityLabel"),
                 contentScale = if (node.bool("resizable", true)) ContentScale.Crop else ContentScale.Inside,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { this.alpha = alpha },
             )
             failed && node.slotIds.containsKey("error") -> BloomTreeSlot(node, "error", store)
             !failed && node.slotIds.containsKey("loading") -> BloomTreeSlot(node, "loading", store)
-            else -> Text(if (failed) "Image unavailable" else "Loading...", style = MaterialTheme.typography.labelSmall)
+            failed -> Text("Image unavailable", style = MaterialTheme.typography.labelSmall)
+            else -> Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
         }
     }
 }
@@ -230,19 +242,20 @@ private fun BloomAsyncImageComponent(node: BloomTreeNode, store: BloomTreeStore,
 private fun BloomDisclosureGroupComponent(node: BloomTreeNode, store: BloomTreeStore, modifier: Modifier) {
     val expanded = node.bool("expanded")
     val enabled = node.bool("enabled", true)
+    val reduceMotion = LocalBloomReduceMotion.current
+    val view = LocalView.current
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = BloomMotion.spatial(reduceMotion),
         label = "chevron",
     )
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(enabled = enabled) {
+                    BloomHaptics.tap(view)
                     store.emitTreeEvent(node.id, "change", !expanded)
                 }
                 .padding(vertical = 8.dp),
@@ -250,9 +263,17 @@ private fun BloomDisclosureGroupComponent(node: BloomTreeNode, store: BloomTreeS
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(node.string("title"), style = MaterialTheme.typography.titleSmall)
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.rotate(rotation))
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation },
+            )
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else expandVertically(BloomMotion.spatial(false)) + fadeIn(),
+            exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else shrinkVertically(BloomMotion.spatial(false)) + fadeOut(),
+        ) {
             Box(modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp)) {
                 BloomTreeSlot(node, "content", store)
             }
@@ -287,10 +308,18 @@ private fun BloomOutlineGroupComponent(node: BloomTreeNode, store: BloomTreeStor
         val title = row["title"] as? String ?: ""
         val children = (row["children"] as? List<*>)?.mapNotNull { it.asStringKeyMapOrNull() } ?: emptyList()
         val isExpanded = id in expandedIds
+        val reduceMotion = LocalBloomReduceMotion.current
+        val view = LocalView.current
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (isExpanded) 180f else 0f,
+            animationSpec = BloomMotion.spatial(reduceMotion),
+            label = "outlineChevron",
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
+                    BloomHaptics.tap(view)
                     if (children.isNotEmpty()) {
                         expandedIds = if (isExpanded) expandedIds - id else expandedIds + id
                     }
@@ -305,13 +334,19 @@ private fun BloomOutlineGroupComponent(node: BloomTreeNode, store: BloomTreeStor
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    modifier = Modifier.rotate(if (isExpanded) 180f else 0f),
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             }
         }
-        if (isExpanded) {
-            for (child in children) {
-                RenderRow(child, depth + 1)
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = if (reduceMotion) fadeIn(androidx.compose.animation.core.snap()) else expandVertically(BloomMotion.spatial(false)) + fadeIn(),
+            exit = if (reduceMotion) fadeOut(androidx.compose.animation.core.snap()) else shrinkVertically(BloomMotion.spatial(false)) + fadeOut(),
+        ) {
+            Column {
+                for (child in children) {
+                    RenderRow(child, depth + 1)
+                }
             }
         }
     }
@@ -549,7 +584,13 @@ private fun BloomGaugeComponent(node: BloomTreeNode, store: BloomTreeStore, modi
     val min = node.double("min", 0.0).toFloat()
     val max = node.double("max", 1.0).toFloat().coerceAtLeast(min + 0.0001f)
     val value = node.double("value", min.toDouble()).toFloat().coerceIn(min, max)
-    val fraction = ((value - min) / (max - min)).coerceIn(0f, 1f)
+    val targetFraction = ((value - min) / (max - min)).coerceIn(0f, 1f)
+    val reduceMotion = LocalBloomReduceMotion.current
+    val fraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = BloomMotion.effects(reduceMotion),
+        label = "gaugeFraction",
+    )
     val style = node.string("style", "automatic")
     val tint = node.color("tint") ?: MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
@@ -575,6 +616,10 @@ private fun BloomGaugeComponent(node: BloomTreeNode, store: BloomTreeStore, modi
 private fun BloomPageViewComponent(node: BloomTreeNode, store: BloomTreeStore, modifier: Modifier) {
     val pagerState = rememberPagerState(pageCount = { node.childIds.size })
     val selected = node.string("value")
+    val reduceMotion = LocalBloomReduceMotion.current
+    val view = LocalView.current
+    var mounted by remember { mutableStateOf(false) }
+
     LaunchedEffect(selected, node.childIds) {
         val idx = node.childIds.indexOfFirst { cid -> store.nodeOrNull(cid)?.string("value") == selected }
         if (idx >= 0 && idx != pagerState.currentPage) pagerState.animateScrollToPage(idx)
@@ -582,6 +627,12 @@ private fun BloomPageViewComponent(node: BloomTreeNode, store: BloomTreeStore, m
     LaunchedEffect(pagerState.currentPage) {
         val cid = node.childIds.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         val pageId = store.nodeOrNull(cid)?.string("value") ?: cid
+        if (!mounted) {
+            mounted = true
+            if (pageId == selected) return@LaunchedEffect
+        } else {
+            BloomHaptics.tick(view)
+        }
         store.emitTreeEvent(node.id, "select", pageId)
     }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -591,14 +642,24 @@ private fun BloomPageViewComponent(node: BloomTreeNode, store: BloomTreeStore, m
         if (node.bool("showIndicator", true) && node.childIds.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(8.dp)) {
                 repeat(node.childIds.size) { index ->
+                    val isCurrent = index == pagerState.currentPage
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (isCurrent) 18.dp else 6.dp,
+                        animationSpec = BloomMotion.spatial(reduceMotion),
+                        label = "dotWidth",
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (isCurrent) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        animationSpec = BloomMotion.effects(reduceMotion),
+                        label = "dotColor",
+                    )
                     Box(
                         modifier = Modifier
-                            .size(if (index == pagerState.currentPage) 8.dp else 6.dp)
+                            .height(6.dp)
+                            .width(pillWidth)
                             .clip(CircleShape)
-                            .background(
-                                if (index == pagerState.currentPage) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant,
-                            ),
+                            .background(dotColor),
                     )
                 }
             }
@@ -610,10 +671,14 @@ private fun BloomPageViewComponent(node: BloomTreeNode, store: BloomTreeStore, m
 @Composable
 private fun BloomContextMenuComponent(node: BloomTreeNode, store: BloomTreeStore, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
+    val view = LocalView.current
     Box(
         modifier = modifier.combinedClickable(
             onClick = {},
-            onLongClick = { expanded = true },
+            onLongClick = {
+                BloomHaptics.longPress(view)
+                expanded = true
+            },
         ),
     ) {
         BloomTreeSlot(node, "content", store)
@@ -628,6 +693,13 @@ private fun BloomSwipeActionsComponent(node: BloomTreeNode, store: BloomTreeStor
     val state = rememberSwipeToDismissBoxState()
     val leading = node.mapList("leading")
     val trailing = node.mapList("trailing")
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(state.targetValue) {
+        if (state.targetValue != SwipeToDismissBoxValue.Settled) {
+            BloomHaptics.tick(view)
+        }
+    }
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
@@ -645,7 +717,12 @@ private fun BloomSwipeActionsComponent(node: BloomTreeNode, store: BloomTreeStor
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (action in leading) {
                         val id = action["id"] as? String ?: continue
-                        TextButton(onClick = { store.emitTreeEvent(node.id, "action", id) }) {
+                        TextButton(
+                            onClick = {
+                                store.emitTreeEvent(node.id, "action", id)
+                                scope.launch { state.reset() }
+                            },
+                        ) {
                             Text(action["title"] as? String ?: id)
                         }
                     }
@@ -653,7 +730,12 @@ private fun BloomSwipeActionsComponent(node: BloomTreeNode, store: BloomTreeStor
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (action in trailing) {
                         val id = action["id"] as? String ?: continue
-                        TextButton(onClick = { store.emitTreeEvent(node.id, "action", id) }) {
+                        TextButton(
+                            onClick = {
+                                store.emitTreeEvent(node.id, "action", id)
+                                scope.launch { state.reset() }
+                            },
+                        ) {
                             Text(action["title"] as? String ?: id)
                         }
                     }

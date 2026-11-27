@@ -1,7 +1,9 @@
 package dev.bloom.nativeui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,12 +64,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,9 +113,14 @@ private fun BloomControlButton(
     val role = node.string("role", "normal")
     val style = node.string("style", "glass")
     val sizing = node.string("sizing", "automatic")
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
     val onClick = {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        when {
+            role == "destructive" -> BloomHaptics.reject(view)
+            style in setOf("prominent", "borderedProminent", "glassProminent") -> BloomHaptics.confirm(view)
+            else -> BloomHaptics.tap(view)
+        }
         store.emitTreeEvent(node.id, "press", null)
         Unit
     }
@@ -127,7 +135,8 @@ private fun BloomControlButton(
         "large", "extraLarge" -> PaddingValues(horizontal = 24.dp, vertical = 14.dp)
         else -> ButtonDefaults.ContentPadding
     }
-    val sizedModifier = if (sizing == "flexible") modifier.fillMaxWidth() else modifier
+    val sizedModifier = (if (sizing == "flexible") modifier.fillMaxWidth() else modifier)
+        .bloomPressScale(interactionSource = interactionSource, enabled = enabled)
 
     val content: @Composable () -> Unit = {
         if (node.slotIds.containsKey("label")) {
@@ -150,6 +159,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
@@ -166,6 +176,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             modifier = sizedModifier,
             content = { content() },
         )
@@ -174,6 +185,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             modifier = sizedModifier,
             content = { content() },
         )
@@ -182,6 +194,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = sizedModifier,
             content = { content() },
@@ -191,6 +204,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             modifier = sizedModifier,
             content = { content() },
         )
@@ -199,6 +213,7 @@ private fun BloomControlButton(
             enabled = enabled,
             shape = shape,
             contentPadding = padding,
+            interactionSource = interactionSource,
             modifier = sizedModifier,
             content = { content() },
         )
@@ -219,24 +234,35 @@ private fun BloomControlToggle(
     LaunchedEffect(propValue, ack) {
         if (ack >= revision) localValue = propValue
     }
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
 
     if (node.string("style") == "button") {
+        val interactionSource = remember { MutableInteractionSource() }
         FilledTonalIconToggleButton(
             checked = localValue,
             enabled = enabled,
+            interactionSource = interactionSource,
             onCheckedChange = { next ->
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                BloomHaptics.toggle(view, next)
                 localValue = next
                 revision = store.emitTreeEvent(node.id, "change", next)
             },
-            modifier = modifier,
+            modifier = modifier.bloomPressScale(interactionSource = interactionSource, enabled = enabled),
         ) {
             Text(node.string("label"), modifier = Modifier.padding(horizontal = 12.dp))
         }
     } else {
         Row(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = enabled, role = Role.Switch) {
+                    val next = !localValue
+                    BloomHaptics.toggle(view, next)
+                    localValue = next
+                    revision = store.emitTreeEvent(node.id, "change", next)
+                }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -244,11 +270,7 @@ private fun BloomControlToggle(
             Switch(
                 checked = localValue,
                 enabled = enabled,
-                onCheckedChange = { next ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    localValue = next
-                    revision = store.emitTreeEvent(node.id, "change", next)
-                },
+                onCheckedChange = null,
             )
         }
     }
@@ -266,10 +288,13 @@ private fun BloomControlSlider(
     val propValue = node.double("value", min.toDouble()).toFloat().coerceIn(min, max)
     var localValue by remember { mutableDoubleStateOf(propValue.toDouble()) }
     var revision by remember { mutableIntStateOf(0) }
+    var isDragging by remember { mutableStateOf(false) }
+    var lastBucket by remember { mutableIntStateOf(-1) }
     val ack = store.acknowledged(node.id)
     LaunchedEffect(propValue, ack) {
         if (ack >= revision) localValue = propValue.toDouble()
     }
+    val view = LocalView.current
 
     val step = (node.props["step"] as? Number)?.toFloat()
     val steps = if (step != null && step > 0f) {
@@ -286,10 +311,25 @@ private fun BloomControlSlider(
         Slider(
             value = localValue.toFloat().coerceIn(min, max),
             onValueChange = { next ->
+                if (!isDragging) {
+                    isDragging = true
+                    store.emitTreeEvent(node.id, "editing", true)
+                }
+                val bucket = if (steps > 0) {
+                    (((next - min) / (max - min)) * (steps + 1)).roundToInt()
+                } else {
+                    (((next - min) / (max - min)) * 20f).roundToInt()
+                }
+                if (bucket != lastBucket || next <= min || next >= max) {
+                    if (lastBucket != -1) BloomHaptics.frequentTick(view)
+                    lastBucket = bucket
+                }
                 localValue = next.toDouble()
                 revision = store.emitTreeEvent(node.id, "change", next.toDouble())
             },
             onValueChangeFinished = {
+                isDragging = false
+                lastBucket = -1
                 store.emitTreeEvent(node.id, "editing", false)
             },
             valueRange = min..max,
@@ -317,7 +357,9 @@ private fun BloomControlStepper(
     LaunchedEffect(propValue, ack) {
         if (ack >= revision) localValue = propValue
     }
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val decInteraction = remember { MutableInteractionSource() }
+    val incInteraction = remember { MutableInteractionSource() }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -332,22 +374,26 @@ private fun BloomControlStepper(
             FilledTonalIconButton(
                 onClick = {
                     val next = (localValue - step).coerceIn(min, max)
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    BloomHaptics.tick(view)
                     localValue = next
                     revision = store.emitTreeEvent(node.id, "change", next)
                 },
                 enabled = enabled && localValue > min,
+                interactionSource = decInteraction,
+                modifier = Modifier.bloomPressScale(decInteraction, enabled && localValue > min),
             ) {
                 Icon(Icons.Rounded.Clear, contentDescription = "Decrement")
             }
             FilledTonalIconButton(
                 onClick = {
                     val next = (localValue + step).coerceIn(min, max)
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    BloomHaptics.tick(view)
                     localValue = next
                     revision = store.emitTreeEvent(node.id, "change", next)
                 },
                 enabled = enabled && localValue < max,
+                interactionSource = incInteraction,
+                modifier = Modifier.bloomPressScale(incInteraction, enabled && localValue < max),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Increment")
             }
@@ -485,12 +531,14 @@ private fun BloomControlPicker(
         if (ack >= revision) localIdx = propIdx
     }
 
+    val view = LocalView.current
     if (node.string("style") == "segmented") {
         SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected = localIdx == index,
                     onClick = {
+                        BloomHaptics.tick(view)
                         localIdx = index
                         revision = store.emitTreeEvent(node.id, "select", index)
                     },
@@ -524,6 +572,7 @@ private fun BloomControlPicker(
                         text = { Text(option) },
                         onClick = {
                             expanded = false
+                            BloomHaptics.tick(view)
                             localIdx = index
                             revision = store.emitTreeEvent(node.id, "select", index)
                         },
@@ -645,6 +694,7 @@ private fun BloomControlMultiDatePicker(
 private fun BloomControlProgress(node: BloomTreeNode, modifier: Modifier) {
     val label = node.nullableString("label")
     val value = (node.props["value"] as? Number)?.toFloat()
+    val reduceMotion = LocalBloomReduceMotion.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!label.isNullOrEmpty()) {
             Text(label, style = MaterialTheme.typography.labelMedium)
@@ -652,8 +702,13 @@ private fun BloomControlProgress(node: BloomTreeNode, modifier: Modifier) {
         if (value == null) {
             CircularProgressIndicator()
         } else {
+            val animatedProgress by animateFloatAsState(
+                targetValue = value.coerceIn(0f, 1f),
+                animationSpec = BloomMotion.effects(reduceMotion),
+                label = "progress",
+            )
             LinearProgressIndicator(
-                progress = { value.coerceIn(0f, 1f) },
+                progress = { animatedProgress },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -440,10 +441,13 @@ private fun BloomHostedTheme(
         baseConfig
     }
 
+    val reduceMotion = remember(context) { isReduceMotionEnabled(context) }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides layoutDirection,
         LocalConfiguration provides effectiveConfig,
         LocalBloomHostContext provides context,
+        LocalBloomReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

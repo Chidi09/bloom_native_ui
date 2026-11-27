@@ -19,6 +19,7 @@ Material 3 Adaptive `1.2.0`, Media3 `1.8.0`, Browser `1.9.0`.
 
 ## Verification Status
 
-- Kotlin unit tests (`BloomNativeTreeTest.kt`): `BloomTreeStore` full-tree + `patchTree` O(changed) identity preservation, removal, `BloomIconMapper`.
-- Gradle debug APK build + `:bloom_native_ui:testDebugUnitTest` + `:bloom_native_ui:lintDebug` against `compileSdk = 36`.
+- Kotlin unit tests (`BloomNativeTreeTest.kt`): `BloomTreeStore` full-tree + `patchTree` O(changed) identity preservation, removal, `BloomIconMapper`, `BloomImageLoader.computeSampleSize`.
+- Native feel & runtime polish: single-pass `BloomNativeTreeDiffer`, GPU-only `bloomPressScale`, hardware-mapped `BloomHaptics`, `PredictiveBackHandler` with directional push/pop parallax, byte-budgeted downsampled `BloomImageLoader`, and `baseline-prof.txt` ART Baseline Profile.
+- Gradle debug APK build + `:bloom_native_ui:testDebugUnitTest` against `compileSdk = 36` (`0` Kotlin compiler warnings).
 - Physical device / emulator interactive visual audit remains recommended for TalkBack, foldables, and Android 16 Live Updates UI.

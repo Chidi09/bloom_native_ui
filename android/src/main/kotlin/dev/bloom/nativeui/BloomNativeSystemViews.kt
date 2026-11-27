@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -336,29 +336,30 @@ private fun BloomAndroidPdfView(
     var pageCount by remember { mutableIntStateOf(0) }
     var renderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    DisposableEffect(rawUrl, pageIndex) {
-        var fd: ParcelFileDescriptor? = null
-        var renderer: PdfRenderer? = null
-        runCatching {
-            val file = File(Uri.parse(rawUrl).path ?: rawUrl)
-            if (file.exists()) {
-                fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                renderer = PdfRenderer(fd!!)
-                pageCount = renderer!!.pageCount
-                if (pageCount > 0) {
-                    val safeIdx = pageIndex.coerceIn(0, pageCount - 1)
-                    renderer!!.openPage(safeIdx).use { page ->
-                        val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        renderedBitmap = bmp
-                        store.emitTreeEvent(node.id, "document", mapOf("pageCount" to pageCount, "pageIndex" to safeIdx))
+    LaunchedEffect(rawUrl, pageIndex) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val file = File(Uri.parse(rawUrl).path ?: rawUrl)
+                if (file.exists()) {
+                    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                        PdfRenderer(descriptor).use { pdf ->
+                            val count = pdf.pageCount
+                            pageCount = count
+                            if (count > 0) {
+                                val safeIdx = pageIndex.coerceIn(0, count - 1)
+                                pdf.openPage(safeIdx).use { page ->
+                                    val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    renderedBitmap = bmp
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        store.emitTreeEvent(node.id, "document", mapOf("pageCount" to count, "pageIndex" to safeIdx))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-        onDispose {
-            runCatching { renderer?.close() }
-            runCatching { fd?.close() }
         }
     }
 
@@ -385,11 +386,11 @@ private fun BloomAndroidPdfView(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(enabled = pageIndex > 0, onClick = { pageIndex-- }) {
-                    Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Previous page")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous page")
                 }
                 Text("Page ${pageIndex + 1} / $pageCount", style = MaterialTheme.typography.labelMedium)
                 IconButton(enabled = pageIndex < pageCount - 1, onClick = { pageIndex++ }) {
-                    Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Next page")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next page")
                 }
             }
         }
