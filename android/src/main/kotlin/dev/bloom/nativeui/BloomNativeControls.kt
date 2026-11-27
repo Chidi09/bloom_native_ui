@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -35,12 +35,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -103,6 +104,7 @@ internal fun bloomControlView(
     else -> null
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomControlButton(
     node: BloomTreeNode,
@@ -127,8 +129,12 @@ private fun BloomControlButton(
     val shape: Shape = when (node.string("shape")) {
         "circle" -> CircleShape
         "roundedRectangle" -> RoundedCornerShape(12.dp)
-        else -> RoundedCornerShape(50)
+        else -> ButtonDefaults.shape
     }
+    val shapes = ButtonDefaults.shapes(
+        shape = shape,
+        pressedShape = ButtonDefaults.pressedShape,
+    )
     val padding = when (node.string("size", "regular")) {
         "mini" -> PaddingValues(horizontal = 10.dp, vertical = 4.dp)
         "small" -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -157,7 +163,7 @@ private fun BloomControlButton(
         Button(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(
@@ -174,7 +180,7 @@ private fun BloomControlButton(
         "prominent", "borderedProminent", "glassProminent" -> Button(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             modifier = sizedModifier,
@@ -183,7 +189,7 @@ private fun BloomControlButton(
         "plain", "automatic" -> TextButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             modifier = sizedModifier,
@@ -192,7 +198,7 @@ private fun BloomControlButton(
         "bordered" -> OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -202,7 +208,7 @@ private fun BloomControlButton(
         "glass" -> ElevatedButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             modifier = sizedModifier,
@@ -211,7 +217,7 @@ private fun BloomControlButton(
         else -> FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shapes = shapes,
             contentPadding = padding,
             interactionSource = interactionSource,
             modifier = sizedModifier,
@@ -220,6 +226,7 @@ private fun BloomControlButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomControlToggle(
     node: BloomTreeNode,
@@ -238,18 +245,18 @@ private fun BloomControlToggle(
 
     if (node.string("style") == "button") {
         val interactionSource = remember { MutableInteractionSource() }
-        FilledTonalIconToggleButton(
+        FilledTonalToggleButton(
             checked = localValue,
-            enabled = enabled,
-            interactionSource = interactionSource,
             onCheckedChange = { next ->
                 BloomHaptics.toggle(view, next)
                 localValue = next
                 revision = store.emitTreeEvent(node.id, "change", next)
             },
+            enabled = enabled,
+            interactionSource = interactionSource,
             modifier = modifier.bloomPressScale(interactionSource = interactionSource, enabled = enabled),
         ) {
-            Text(node.string("label"), modifier = Modifier.padding(horizontal = 12.dp))
+            Text(node.string("label"))
         }
     } else {
         Row(
@@ -690,24 +697,25 @@ private fun BloomControlMultiDatePicker(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomControlProgress(node: BloomTreeNode, modifier: Modifier) {
     val label = node.nullableString("label")
     val value = (node.props["value"] as? Number)?.toFloat()
     val reduceMotion = LocalBloomReduceMotion.current
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!label.isNullOrEmpty()) {
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
         if (value == null) {
-            CircularProgressIndicator()
+            ContainedLoadingIndicator()
         } else {
             val animatedProgress by animateFloatAsState(
                 targetValue = value.coerceIn(0f, 1f),
                 animationSpec = BloomMotion.effects(reduceMotion),
                 label = "progress",
             )
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier.fillMaxWidth(),
             )

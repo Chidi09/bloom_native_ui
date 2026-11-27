@@ -15,7 +15,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -23,6 +22,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -34,23 +34,38 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 internal val LocalBloomReduceMotion = staticCompositionLocalOf { false }
+internal val LocalBloomBottomBarInset = staticCompositionLocalOf { 0.dp }
 
 /**
- * Shared spring motion curves for Material 3 Expressive-grade responsiveness
- * with automatic `snap()` fallback when system Reduce Motion is enabled.
+ * Material 3 Expressive spring physics tokens with automatic `snap()` fallback
+ * when system Reduce Motion is enabled.
  */
 internal object BloomMotion {
-    fun <T> spatial(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+    fun <T> fastSpatial(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap()
-        else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+        else spring(dampingRatio = 0.6f, stiffness = 800f)
 
-    fun <T> effects(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+    fun <T> defaultSpatial(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap()
-        else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+        else spring(dampingRatio = 0.8f, stiffness = 380f)
 
-    fun pressScaleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> =
+    fun <T> slowSpatial(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap()
-        else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+        else spring(dampingRatio = 0.8f, stiffness = 200f)
+
+    fun <T> fastEffects(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap()
+        else spring(dampingRatio = 1.0f, stiffness = 3800f)
+
+    fun <T> defaultEffects(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap()
+        else spring(dampingRatio = 1.0f, stiffness = 1600f)
+
+    fun <T> spatial(reduceMotion: Boolean): FiniteAnimationSpec<T> = defaultSpatial(reduceMotion)
+
+    fun <T> effects(reduceMotion: Boolean): FiniteAnimationSpec<T> = defaultEffects(reduceMotion)
+
+    fun pressScaleSpec(reduceMotion: Boolean): FiniteAnimationSpec<Float> = fastSpatial(reduceMotion)
 }
 
 /**

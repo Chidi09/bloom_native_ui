@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -436,9 +438,10 @@ private fun BloomTreeList(
         "custom" -> node.double("sectionSpacingPoints", 12.0).dp
         else -> 12.dp
     }
+    val bottomInset = LocalBloomBottomBarInset.current
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         items(node.childIds, key = { it }) { childId ->
@@ -447,6 +450,7 @@ private fun BloomTreeList(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomTreeSection(
     node: BloomTreeNode,
@@ -467,31 +471,22 @@ private fun BloomTreeSection(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+        Column(
             modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                node.childIds.forEachIndexed { index, childId ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            BloomTreeNodeById(id = childId, store = store)
-                        }
-                    }
-                    if (index < node.childIds.lastIndex) {
-                        Spacer(modifier = Modifier.height(1.dp))
+            node.childIds.forEachIndexed { index, childId ->
+                val shape = ListItemDefaults.segmentedShapes(
+                    index = index,
+                    count = node.childIds.size,
+                ).shape
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = shape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        BloomTreeNodeById(id = childId, store = store)
                     }
                 }
             }

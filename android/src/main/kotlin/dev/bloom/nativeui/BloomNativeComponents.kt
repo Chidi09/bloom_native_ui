@@ -45,16 +45,18 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Slider
@@ -579,6 +581,7 @@ private fun BloomColorPickerComponent(node: BloomTreeNode, store: BloomTreeStore
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomGaugeComponent(node: BloomTreeNode, store: BloomTreeStore, modifier: Modifier) {
     val min = node.double("min", 0.0).toFloat()
@@ -607,7 +610,7 @@ private fun BloomGaugeComponent(node: BloomTreeNode, store: BloomTreeStore, modi
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val label = node.string("label")
             if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium)
-            LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -798,14 +801,21 @@ private fun BloomLabeledContentComponent(node: BloomTreeNode, store: BloomTreeSt
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomControlGroupComponent(node: BloomTreeNode, store: BloomTreeStore, modifier: Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (node.slotIds.containsKey("label")) {
             BloomTreeSlot(node, "label", store)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (cid in node.childIds) BloomTreeNodeById(id = cid, store = store)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            for (cid in node.childIds) {
+                BloomTreeNodeById(id = cid, store = store, modifier = Modifier.weight(1f))
+            }
         }
     }
 }

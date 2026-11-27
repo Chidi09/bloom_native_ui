@@ -7,7 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -363,12 +366,16 @@ internal class ComposeHostedView(
         }
     }
     private val composeView = ComposeView(context)
+    private val recomposer = composeView.createLifecycleAwareWindowRecomposer(
+        lifecycle = owner.lifecycle,
+    )
 
     init {
         owner.start()
         composeView.setViewTreeLifecycleOwner(owner)
         composeView.setViewTreeSavedStateRegistryOwner(owner)
         composeView.setViewTreeViewModelStoreOwner(owner)
+        composeView.setParentCompositionContext(recomposer)
         composeView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool,
@@ -397,10 +404,12 @@ internal class ComposeHostedView(
 
     override fun dispose() {
         channel.setMethodCallHandler(null)
+        recomposer.cancel()
         owner.destroy()
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomHostedTheme(
     context: Context,
@@ -449,8 +458,9 @@ private fun BloomHostedTheme(
         LocalBloomHostContext provides context,
         LocalBloomReduceMotion provides reduceMotion,
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
             content = content,
         )
     }

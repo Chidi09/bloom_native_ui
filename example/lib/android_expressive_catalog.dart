@@ -29,16 +29,20 @@ class _ExpressiveHome extends StatefulWidget {
 class _ExpressiveHomeState extends State<_ExpressiveHome> {
   String _selectedTab = 'controls';
   bool _notifications = true;
+  bool _expressiveMode = true;
   double _volume = 0.65;
   int _styleIndex = 1;
   String _note = '';
+  bool _expanded = false;
   bool _showSheet = false;
 
   @override
   Widget build(BuildContext context) {
     return BloomNativeView(
       fallback: const Center(
-        child: Text('Run on Android or iOS for native Material 3 Expressive / SwiftUI views.'),
+        child: Text(
+          'Run on Android or iOS for native Material 3 Expressive / SwiftUI views.',
+        ),
       ),
       child: BloomNativeTabs(
         selectedId: _selectedTab,
@@ -50,10 +54,35 @@ class _ExpressiveHomeState extends State<_ExpressiveHome> {
             icon: 'sparkles',
             child: BloomNativeNavigation(
               title: 'Material 3 Expressive',
-              subtitle: 'Android 16 + Compose',
+              subtitle: 'Android + Jetpack Compose',
               child: BloomNativeForm(children: [
                 BloomNativeSection(
-                  title: 'Interactive Controls',
+                  title: 'Expressive Progress & Motion',
+                  children: [
+                    BloomNativeRow(
+                      spacing: 12,
+                      children: [
+                        BloomNativeProgress(
+                          key: 'loader',
+                          label: 'Morphing Loader',
+                        ),
+                        BloomNativeProgress(
+                          key: 'wavy',
+                          label: 'Wavy Progress (${(_volume * 100).round()}%)',
+                          value: _volume,
+                        ),
+                      ],
+                    ),
+                    BloomNativeSlider(
+                      key: 'vol',
+                      label: 'Expressive Intensity',
+                      value: _volume,
+                      onChanged: (v) => setState(() => _volume = v),
+                    ),
+                  ],
+                ),
+                BloomNativeSection(
+                  title: 'Shape-Morphing Controls',
                   children: [
                     BloomNativeToggle(
                       key: 'notif',
@@ -61,11 +90,12 @@ class _ExpressiveHomeState extends State<_ExpressiveHome> {
                       value: _notifications,
                       onChanged: (v) => setState(() => _notifications = v),
                     ),
-                    BloomNativeSlider(
-                      key: 'vol',
-                      label: 'Haptic Intensity',
-                      value: _volume,
-                      onChanged: (v) => setState(() => _volume = v),
+                    BloomNativeToggle(
+                      key: 'morphToggle',
+                      label: 'Expressive Pill -> Squircle',
+                      style: BloomNativeToggleStyle.button,
+                      value: _expressiveMode,
+                      onChanged: (v) => setState(() => _expressiveMode = v),
                     ),
                     BloomNativePicker(
                       key: 'seg',
@@ -75,22 +105,46 @@ class _ExpressiveHomeState extends State<_ExpressiveHome> {
                       style: BloomNativePickerStyle.segmented,
                       onSelected: (i) => setState(() => _styleIndex = i),
                     ),
+                    BloomNativeControlGroup(
+                      controls: [
+                        BloomNativeButton(
+                          key: 'sheetBtn',
+                          label: 'Open Sheet',
+                          style: BloomNativeButtonStyle.prominent,
+                          onPressed: () => setState(() => _showSheet = true),
+                        ),
+                        BloomNativeButton(
+                          key: 'resetBtn',
+                          label: 'Reset',
+                          role: BloomNativeButtonRole.destructive,
+                          onPressed: () => setState(() {
+                            _volume = 0.65;
+                            _styleIndex = 1;
+                            _note = '';
+                          }),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                BloomNativeSection(
+                  title: 'Input & Disclosure',
+                  children: [
                     BloomNativeTextField(
                       key: 'note',
                       placeholder: 'Quick note',
                       value: _note,
                       onChanged: (v) => setState(() => _note = v),
                     ),
-                  ],
-                ),
-                BloomNativeSection(
-                  title: 'Presentations',
-                  children: [
-                    BloomNativeButton(
-                      key: 'sheetBtn',
-                      label: 'Open Modal Bottom Sheet',
-                      style: BloomNativeButtonStyle.prominent,
-                      onPressed: () => setState(() => _showSheet = true),
+                    BloomNativeDisclosureGroup(
+                      key: 'details',
+                      title: 'Expressive Tokens Active',
+                      expanded: _expanded,
+                      onExpandedChanged: (v) => setState(() => _expanded = v),
+                      content: BloomNativeText(
+                        'Fast/Default/Slow spatial springs, segmented list geometry, GPU press-morph, and hardware haptic ticks.',
+                        style: BloomNativeTextStyle.footnote,
+                      ),
                     ),
                   ],
                 ),

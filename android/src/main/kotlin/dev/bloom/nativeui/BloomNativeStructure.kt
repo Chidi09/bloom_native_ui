@@ -10,8 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,28 +32,32 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DockedSearchBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,10 +67,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -90,7 +95,7 @@ internal fun bloomNavigationView(
     else -> null
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomNavigationScaffold(
     node: BloomTreeNode,
@@ -174,7 +179,19 @@ private fun BloomNavigationScaffold(
         },
         bottomBar = {
             if (node.slotIds.containsKey("bottomBar")) {
-                BottomAppBar { BloomTreeSlot(node, "bottomBar", store) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                    ) {
+                        BloomTreeSlot(node, "bottomBar", store)
+                    }
+                }
             }
         },
     ) { innerPadding ->
@@ -390,6 +407,7 @@ private fun BloomNavigationLinkView(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BloomAdaptiveTabsView(
     node: BloomTreeNode,
@@ -420,6 +438,10 @@ private fun BloomAdaptiveTabsView(
 
     val activeTab = flatTabs.firstOrNull { it.string("value") == localSelected } ?: flatTabs.firstOrNull()
     val hideBar = node.string("tabBarVisibility") == "hidden"
+    val windowInfo = currentWindowAdaptiveInfo()
+    val isExpanded = windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(
+        WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
+    )
 
     if (hideBar) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -428,61 +450,156 @@ private fun BloomAdaptiveTabsView(
         return
     }
 
-    NavigationSuiteScaffold(
-        modifier = modifier.fillMaxSize(),
-        navigationSuiteItems = {
-            for (tab in flatTabs) {
-                val tabId = tab.string("value")
-                val badge = tab.int("badge", 0)
-                val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
-                item(
-                    selected = tabId == activeTab?.string("value"),
-                    onClick = {
-                        if (localSelected != tabId) {
-                            BloomHaptics.tick(view)
-                            localSelected = tabId
-                            revision = store.emitTreeEvent(node.id, "select", tabId)
-                        }
-                    },
-                    icon = {
-                        if (badge > 0) {
-                            BadgedBox(badge = { Badge { Text("$badge") } }) {
+    val selectTab: (String) -> Unit = { tabId ->
+        if (localSelected != tabId) {
+            BloomHaptics.tick(view)
+            localSelected = tabId
+            revision = store.emitTreeEvent(node.id, "select", tabId)
+        }
+    }
+
+    if (isExpanded) {
+        Row(modifier = modifier.fillMaxSize()) {
+            NavigationRail {
+                Spacer(Modifier.weight(1f))
+                for (tab in flatTabs) {
+                    val tabId = tab.string("value")
+                    val badge = tab.int("badge", 0)
+                    val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
+                    NavigationRailItem(
+                        selected = tabId == activeTab?.string("value"),
+                        onClick = { selectTab(tabId) },
+                        icon = {
+                            if (badge > 0) {
+                                BadgedBox(badge = { Badge { Text("$badge") } }) {
+                                    Icon(icon, contentDescription = tab.string("label"))
+                                }
+                            } else {
                                 Icon(icon, contentDescription = tab.string("label"))
                             }
-                        } else {
-                            Icon(icon, contentDescription = tab.string("label"))
-                        }
-                    },
-                    label = { Text(tab.string("label")) },
-                )
+                        },
+                        label = { Text(tab.string("label")) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 if (activeTab != null) {
                     Crossfade(
                         targetState = activeTab.id,
                         animationSpec = if (reduceMotion) snap() else tween(140),
-                        label = "tabCrossfade",
+                        label = "tabCrossfadeRail",
                     ) { tabNodeId ->
                         val tabNode = store.nodeState(tabNodeId)?.value
-                        if (tabNode != null) {
-                            BloomTreeSlot(tabNode, "content", store)
-                        }
+                        if (tabNode != null) BloomTreeSlot(tabNode, "content", store)
                     }
                 }
-            }
-            if (node.slotIds.containsKey("bottomAccessory")) {
-                Surface(
-                    tonalElevation = 3.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                if (node.slotIds.containsKey("bottomAccessory")) {
+                    HorizontalFloatingToolbar(
+                        expanded = true,
+                        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
+                    ) {
                         BloomTreeSlot(node, "bottomAccessory", store)
                     }
                 }
+            }
+        }
+        return
+    }
+
+    val searchTab = flatTabs.firstOrNull { it.string("role") == "search" }
+    val mainTabs = if (searchTab != null) flatTabs.filter { it.id != searchTab.id } else flatTabs
+
+    Box(modifier = modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalBloomBottomBarInset provides 104.dp) {
+            if (activeTab != null) {
+                Crossfade(
+                    targetState = activeTab.id,
+                    animationSpec = if (reduceMotion) snap() else tween(140),
+                    label = "tabCrossfade",
+                ) { tabNodeId ->
+                    val tabNode = store.nodeState(tabNodeId)?.value
+                    if (tabNode != null) {
+                        BloomTreeSlot(tabNode, "content", store)
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (node.slotIds.containsKey("bottomAccessory")) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                ) {
+                    BloomTreeSlot(node, "bottomAccessory", store)
+                }
+            }
+
+            val toolbarContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                for (tab in mainTabs) {
+                    val tabId = tab.string("value")
+                    val selected = tabId == activeTab?.string("value")
+                    val badge = tab.int("badge", 0)
+                    val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
+                    val interactionSource = remember(tab.id) { MutableInteractionSource() }
+                    ToggleButton(
+                        checked = selected,
+                        onCheckedChange = { selectTab(tabId) },
+                        interactionSource = interactionSource,
+                        modifier = Modifier.bloomPressScale(interactionSource = interactionSource),
+                    ) {
+                        if (badge > 0) {
+                            BadgedBox(badge = { Badge { Text("$badge") } }) {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tab.string("label"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (searchTab != null) {
+                val searchId = searchTab.string("value")
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                    floatingActionButton = {
+                        FloatingToolbarDefaults.StandardFloatingActionButton(
+                            onClick = { selectTab(searchId) },
+                        ) {
+                            Icon(
+                                BloomIconMapper.resolve(searchTab.nullableString("icon")) ?: Icons.Rounded.Search,
+                                contentDescription = searchTab.string("label", "Search"),
+                            )
+                        }
+                    },
+                    content = toolbarContent,
+                )
+            } else if (mainTabs.isNotEmpty()) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                    content = toolbarContent,
+                )
             }
         }
     }
