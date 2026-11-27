@@ -50,8 +50,11 @@ private fun BloomChart2D(
     modifier: Modifier,
 ) {
     val data = node.mapList("data")
-    val markType = node.string("mark", "bar")
+    val markType = node.nullableString("mark")
+        ?: (data.firstOrNull()?.get("mark") as? String)
+        ?: "bar"
     val primary = MaterialTheme.colorScheme.primary
+    val guideColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
     val palette = listOf(
         primary,
         MaterialTheme.colorScheme.secondary,
@@ -60,7 +63,9 @@ private fun BloomChart2D(
     )
 
     val values = data.map { (it["y"] as? Number)?.toFloat() ?: (it["value"] as? Number)?.toFloat() ?: 0f }
-    val labels = data.map { (it["x"] as? String) ?: (it["label"] as? String) ?: "" }
+    val labels = data.map {
+        (it["x"] as? String) ?: (it["label"] as? String) ?: (it["x"] as? Number)?.toString() ?: ""
+    }
     val maxVal = (values.maxOrNull() ?: 1f).coerceAtLeast(0.001f)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,6 +87,17 @@ private fun BloomChart2D(
                 },
         ) {
             if (values.isEmpty()) return@Canvas
+            if (markType != "sector" && markType != "donut") {
+                for (step in 1..3) {
+                    val gy = size.height * (step / 4f)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(0f, gy),
+                        end = Offset(size.width, gy),
+                        strokeWidth = 1.5f,
+                    )
+                }
+            }
             if (markType == "sector" || markType == "donut") {
                 val total = values.sum().coerceAtLeast(0.001f)
                 var startAngle = -90f
