@@ -93,9 +93,12 @@ struct BloomNativeTreeView: View {
     @Environment(\.layoutDirection) private var systemLayoutDirection
     @Environment(\.locale) private var systemLocale
     var body: some View {
-        let rootNode = BloomTreeNode(model.props["root"] as? [String: Any] ?? [:])
+        let box = model.existingBox(for: model.rootId) ?? {
+            let rootNode = BloomTreeNode(model.props["root"] as? [String: Any] ?? [:])
+            return model.box(for: rootNode.id, fallback: rootNode)
+        }()
         BloomTreeNodeBoxView(
-            box: model.box(for: rootNode.id, fallback: rootNode),
+            box: box,
             model: model,
             namespace: namespace
         )
@@ -126,6 +129,7 @@ struct BloomTreeNodeBoxView: View {
     var namespace: Namespace.ID? = nil
 
     var body: some View {
+        let _ = box.acknowledgedRevision
         BloomTreeNodeView(node: box.node, model: model, namespace: namespace)
     }
 }
@@ -330,10 +334,10 @@ struct BloomTreeNodeView: View {
                     BloomNativeViewContext(
                         props: node.props,
                         children: node.children.map {
-                            AnyView(BloomTreeNodeView(node: $0, model: model, namespace: namespace))
+                            AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
                         },
                         slots: node.slots.mapValues {
-                            AnyView(BloomTreeNodeView(node: $0, model: model, namespace: namespace))
+                            AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
                         },
                         emit: { name, value in node.emit(model, name, value) }
                     ))
@@ -364,7 +368,7 @@ struct BloomTreeNodeView: View {
 
 private struct BloomTreeScroll: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @State private var localTarget: String?
     @State private var hasLocalTarget = false
@@ -431,7 +435,7 @@ private struct BloomTreeScroll: View {
 
 private struct BloomTreeScrollTarget: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
 
     private var content: AnyView {
@@ -454,7 +458,7 @@ private struct BloomTreeScrollTarget: View {
 
 private struct BloomTreeList: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
 
     var body: some View {
@@ -466,8 +470,12 @@ private struct BloomTreeList: View {
     private var list: some View {
         List {
             ForEach(node.children) { child in
-                BloomTreeNodeView(node: child, model: model, namespace: namespace)
-                    .id(child.id + ":" + child.type)
+                BloomTreeNodeBoxView(
+                    box: model.box(for: child.id, fallback: child),
+                    model: model,
+                    namespace: namespace
+                )
+                .id(child.id + ":" + child.type)
             }
         }
     }
@@ -511,7 +519,7 @@ private struct BloomTreeListSectionIndex: ViewModifier {
 
 private struct BloomTreeSection: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
 
     var body: some View {
@@ -537,8 +545,12 @@ private struct BloomTreeSection: View {
 
     private var children: some View {
         ForEach(node.children) { child in
-            BloomTreeNodeView(node: child, model: model, namespace: namespace)
-                .id(child.id + ":" + child.type)
+            BloomTreeNodeBoxView(
+                box: model.box(for: child.id, fallback: child),
+                model: model,
+                namespace: namespace
+            )
+            .id(child.id + ":" + child.type)
         }
     }
 }
@@ -677,7 +689,7 @@ private struct BloomTreeAccessibility: ViewModifier {
 
 private struct BloomTreeForm: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     private var form: some View {
         Form { BloomTreeNodeView(node: node, model: model, namespace: namespace).children }

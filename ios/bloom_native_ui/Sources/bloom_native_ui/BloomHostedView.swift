@@ -14,6 +14,7 @@ final class BloomNodeBox: ObservableObject {
 
 final class BloomPropsModel: ObservableObject {
     @Published var props: [String: Any]
+    @Published var rootId: String = "root"
     @Published var layoutDirectionProp: String?
     @Published var localeProp: String?
     let isTreeHost: Bool
@@ -38,6 +39,10 @@ final class BloomPropsModel: ObservableObject {
         if isTreeHost {
             applyFullTree(props, notifyEnvironment: false)
         }
+    }
+
+    func existingBox(for id: String) -> BloomNodeBox? {
+        nodeBoxes[id]
     }
 
     func box(for id: String, fallback: BloomTreeNode) -> BloomNodeBox {
@@ -73,6 +78,8 @@ final class BloomPropsModel: ObservableObject {
             props = newProps
             return
         }
+        let nextRootId = rootMap["id"] as? String ?? "root"
+        if nextRootId != rootId { rootId = nextRootId }
         var visitedIds = Set<String>()
         func visit(_ map: [String: Any]) {
             let parsed = BloomTreeNode(map)
@@ -105,6 +112,9 @@ final class BloomPropsModel: ObservableObject {
     }
 
     func applyPatch(_ patch: [String: Any]) {
+        if let nextRootId = patch["rootId"] as? String, nextRootId != rootId {
+            rootId = nextRootId
+        }
         if let nextDir = patch["layoutDirection"] as? String, nextDir != layoutDirectionProp {
             layoutDirectionProp = nextDir
         }

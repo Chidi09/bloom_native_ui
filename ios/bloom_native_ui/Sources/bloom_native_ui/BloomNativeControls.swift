@@ -3,7 +3,7 @@ import UIKit
 
 struct BloomTreeControl: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID?
     @State private var localString: String?
     @State private var localNumber: Double?
@@ -56,6 +56,9 @@ struct BloomTreeControl: View {
                 min(max(Int(localNumber ?? node.number("value")), 0), max(0, options.count - 1))
             },
             set: {
+                if node.string("style") == "segmented" {
+                    BloomHaptics.selection()
+                }
                 localNumber = Double($0)
                 localRevision = node.emit(model, "select", $0)
             })
@@ -150,7 +153,14 @@ struct BloomTreeControl: View {
         case "slider": sliderControl
         case "stepper":
             Stepper(
-                node.string("label"), value: number, in: lower...upper,
+                node.string("label"),
+                value: Binding(
+                    get: { number.wrappedValue },
+                    set: {
+                        BloomHaptics.selection()
+                        number.wrappedValue = $0
+                    }),
+                in: lower...upper,
                 step: max(0.000001, node.number("step", 1)))
         case "textField":
             field.textFieldStyle(.roundedBorder).keyboardType(keyboard)
@@ -195,12 +205,18 @@ struct BloomTreeControl: View {
     }
 
     @ViewBuilder private var buttonSizedControl: some View {
+        let styleName = node.string("style")
         let button = Button(role: role) {
+            if role == .destructive {
+                BloomHaptics.warning()
+            } else if styleName == "borderedProminent" || styleName == "glassProminent" || styleName == "prominent" {
+                BloomHaptics.impactLight()
+            }
             node.emit(model, "press")
         } label: {
             label
         }
-        if node.string("style") == "borderedProminent" {
+        if styleName == "borderedProminent" {
             button.buttonStyle(.borderedProminent)
                 .controlSize(controlSize)
                 .accessibilityLabel(node.string("label"))

@@ -219,7 +219,7 @@ private struct BloomSignInWithApple: UIViewRepresentable {
 
 private struct BloomStoreKitView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var didReportUnavailable = false
 
   @ViewBuilder var body: some View {
@@ -394,7 +394,7 @@ private struct BloomApplePayButton: UIViewRepresentable {
 
 private struct BloomRequestReview: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
 
   @ViewBuilder var body: some View {
     if #available(iOS 16.0, *) {
@@ -414,7 +414,7 @@ private struct BloomRequestReview: View {
 @available(iOS 16.0, *)
 private struct BloomAvailableRequestReview: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @Environment(\.requestReview) private var requestReview
   @State private var didRequest = false
 

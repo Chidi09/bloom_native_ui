@@ -21,7 +21,7 @@ func bloomUnsupportedComponent(
 
 private struct BloomNativeUnsupportedComponent: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let feature: String
   let minimumIOSVersion: Int
   let minimumIOSMinorVersion: Int
@@ -244,7 +244,9 @@ func bloomComponentView(
       return AnyView(ViewThatFits(in: axes) { renderer.children })
     }
     let first = node.children.first.map {
-      AnyView(BloomTreeNodeView(node: $0, model: model, namespace: namespace))
+      AnyView(
+        BloomTreeNodeBoxView(
+          box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
     }
     return bloomUnsupportedComponent(node: node, model: model,
       feature: "SwiftUI ViewThatFits", minimumIOSVersion: 16, content: first)
@@ -275,7 +277,7 @@ private func bloomAlignment(_ name: String) -> Alignment {
 
 private struct BloomNativeAsyncImage: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -293,25 +295,20 @@ private struct BloomNativeAsyncImage: View {
             .accessibilityLabel("Image unavailable")
         }
       } else {
-        AsyncImage(url: URL(string: node.string("url"))) { phase in
-          switch phase {
-          case .success(let image):
-            imageContent(image)
-          case .failure:
-            if node.slots["error"] != nil {
-              renderer.child("error")
-            } else {
-              Image(systemName: "photo").foregroundStyle(.secondary)
-                .accessibilityLabel("Image unavailable")
-            }
-          case .empty:
-            if node.slots["loading"] != nil {
-              renderer.child("loading")
-            } else {
-              ProgressView()
-            }
-          @unknown default:
+        BloomCachedAsyncImage(url: URL(string: node.string("url"))) { image in
+          imageContent(image)
+        } placeholder: {
+          if node.slots["loading"] != nil {
+            renderer.child("loading")
+          } else {
             ProgressView()
+          }
+        } failure: {
+          if node.slots["error"] != nil {
+            renderer.child("error")
+          } else {
+            Image(systemName: "photo").foregroundStyle(.secondary)
+              .accessibilityLabel("Image unavailable")
           }
         }
       }
@@ -347,7 +344,7 @@ private struct BloomNativeAsyncImage: View {
 
 private struct BloomNativeDisclosure: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   @State private var localValue: Bool?
   @State private var localRevision = 0
@@ -378,7 +375,7 @@ private struct BloomNativeDisclosure: View {
 
 private struct BloomNativeLazyGridView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var cells: [GridItem] {
     Array(
@@ -394,7 +391,8 @@ private struct BloomNativeLazyGridView: View {
   }
   @ViewBuilder private var content: some View {
     ForEach(node.children) { child in
-      BloomTreeNodeView(node: child, model: model, namespace: namespace)
+      BloomTreeNodeBoxView(
+        box: model.box(for: child.id, fallback: child), model: model, namespace: namespace)
     }
   }
 }
@@ -420,7 +418,7 @@ private struct BloomNativeGaugeView: View {
 
 private struct BloomNativeColorPickerView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localColor: Color?
   @State private var localRevision = 0
   private var sourceValue: Int {
@@ -478,7 +476,7 @@ extension Color {
 @available(iOS 16.0, *)
 private struct BloomNativeMultiDatePickerView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localDates: Set<DateComponents>?
   @State private var localRevision = 0
   private var signature: String {
@@ -529,7 +527,7 @@ private struct BloomNativeMultiDatePickerView: View {
 
 private struct BloomNativePageView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   @State private var localSelection: String?
   @State private var localRevision = 0
@@ -546,9 +544,15 @@ private struct BloomNativePageView: View {
       ForEach(node.children) { page in
         Group {
           if let content = page.slots["content"] {
-            BloomTreeNodeView(node: content, model: model, namespace: namespace)
+            BloomTreeNodeBoxView(
+              box: model.box(for: content.id, fallback: content),
+              model: model,
+              namespace: namespace)
           } else {
-            BloomTreeNodeView(node: page, model: model, namespace: namespace)
+            BloomTreeNodeBoxView(
+              box: model.box(for: page.id, fallback: page),
+              model: model,
+              namespace: namespace)
           }
         }.tag(page.string("value"))
       }
@@ -564,7 +568,7 @@ private struct BloomNativePageView: View {
 
 private struct BloomNativeContentUnavailableView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -634,7 +638,7 @@ private struct BloomNativeTableComparator: SortComparator {
 @available(iOS 17.4, *)
 private struct BloomNativeTableView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localSelection: Set<String> = []
   @State private var localSort: [BloomNativeTableComparator] = []
   @State private var selectionRevision = 0
@@ -746,7 +750,7 @@ private struct BloomNativeTableView: View {
 /// TableColumnForEach API is unavailable.
 private struct BloomNativeTableFallback: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localSelection: Set<String>?
   @State private var localSortColumnId: String?
   @State private var localSortAscending = true
@@ -880,7 +884,7 @@ private struct BloomNativeTableFallback: View {
 
 private struct BloomNativeEditableListView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   @State private var localSelection: Set<String> = []
 
@@ -905,10 +909,12 @@ private struct BloomNativeEditableListView: View {
   var body: some View {
     List(selection: selection) {
       ForEach(node.children) { row in
-        BloomTreeNodeView(node: row, model: model, namespace: namespace)
-          .tag(row.string("rowId"))
-          .deleteDisabled(!node.bool("supportsDelete"))
-          .moveDisabled(!node.bool("supportsMove"))
+        BloomTreeNodeBoxView(
+          box: model.box(for: row.id, fallback: row), model: model, namespace: namespace
+        )
+        .tag(row.string("rowId"))
+        .deleteDisabled(!node.bool("supportsDelete"))
+        .moveDisabled(!node.bool("supportsMove"))
       }
       .onDelete { offsets in
         guard node.bool("supportsDelete") else { return }
@@ -933,7 +939,7 @@ private struct BloomNativeEditableListView: View {
 
 private struct BloomNativeContextMenuView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -958,7 +964,7 @@ private struct BloomNativeContextMenuView: View {
 
 private struct BloomNativeSwipeActionsView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -986,7 +992,7 @@ private struct BloomNativeSwipeActionsView: View {
 
 private struct BloomNativeRefreshableView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   @State private var waitingForCompletion = false
   @State private var refreshRevision = 0
@@ -1039,7 +1045,7 @@ private struct BloomNativeRefreshableView: View {
 
 private struct BloomNativeGroupBoxView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   var namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -1081,7 +1087,7 @@ private struct BloomNativeOutlineItem: Identifiable {
 
 private struct BloomNativeOutlineGroupView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   private var items: [BloomNativeOutlineItem] {
     (node.props["items"] as? [[String: Any]] ?? []).compactMap(BloomNativeOutlineItem.init)
   }
@@ -1105,7 +1111,7 @@ private struct BloomNativeOutlineGroupView: View {
 
 private struct BloomNativeLabeledContentView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
@@ -1127,7 +1133,7 @@ private struct BloomNativeLabeledContentView: View {
 
 private struct BloomNativeControlGroupView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let namespace: Namespace.ID?
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)

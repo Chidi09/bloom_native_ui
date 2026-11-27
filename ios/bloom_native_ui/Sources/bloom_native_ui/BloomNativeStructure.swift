@@ -2,7 +2,7 @@ import SwiftUI
 
 struct BloomTreeNavigation: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID? = nil
     @State private var localSearch: String?
     @State private var searchRevision = 0
@@ -18,7 +18,11 @@ struct BloomTreeNavigation: View {
     }
     private var titleMenuItems: some View {
         ForEach(node.slots["titleMenu"]?.children ?? []) { item in
-            BloomTreeNodeView(node: item, model: model, namespace: namespace)
+            BloomTreeNodeBoxView(
+                box: model.box(for: item.id, fallback: item),
+                model: model,
+                namespace: namespace
+            )
         }
     }
     private var search: Binding<String> {
@@ -67,7 +71,11 @@ struct BloomTreeNavigation: View {
     }
     @ViewBuilder private var searchSuggestionContent: some View {
         if let suggestions = node.slots["searchSuggestions"] {
-            BloomTreeNodeView(node: suggestions, model: model, namespace: namespace)
+            BloomTreeNodeBoxView(
+                box: model.box(for: suggestions.id, fallback: suggestions),
+                model: model,
+                namespace: namespace
+            )
         }
     }
     private var searchScopes: [(id: String, label: String)] {
@@ -269,7 +277,7 @@ private struct BloomTreeNavigationSubtitle: ViewModifier {
 
 private struct BloomTreeAvailableToolbarItems: ViewModifier {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
 
     func body(content: Content) -> some View {
@@ -301,7 +309,11 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
                 if child.type == "toolbarSpacer" {
                     Spacer(minLength: child.string("sizing") == "fixed" ? 0 : nil)
                 } else {
-                    BloomTreeNodeView(node: child, model: model, namespace: namespace)
+                    BloomTreeNodeBoxView(
+                        box: model.box(for: child.id, fallback: child),
+                        model: model,
+                        namespace: namespace
+                    )
                 }
             }
         }
@@ -356,7 +368,7 @@ private struct BloomTreeToolbarMinimizeModifier: ViewModifier {
 
 struct BloomTreeTabs: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID? = nil
     @State private var localSelection: String?
     @State private var selectionRevision = 0
@@ -364,6 +376,7 @@ struct BloomTreeTabs: View {
         Binding(
             get: { localSelection ?? node.string("value") },
             set: {
+                BloomHaptics.selection()
                 localSelection = $0
                 selectionRevision = node.emit(model, "select", $0)
             })
@@ -379,7 +392,11 @@ struct BloomTreeTabs: View {
         } else {
             TabView(selection: selection) {
                 ForEach(legacyTabNodes) { tab in
-                    BloomTreeNodeView(node: tab, model: model, namespace: namespace)
+                    BloomTreeNodeBoxView(
+                        box: model.box(for: tab.id, fallback: tab),
+                        model: model,
+                        namespace: namespace
+                    )
                         .tabItem {
                             if let icon = tab.props["icon"] as? String {
                                 Image(systemName: icon)
@@ -433,7 +450,11 @@ struct BloomTreeTabs: View {
         }
         let role: TabRole? = child.string("role") == "search" ? .search : nil
         let tab = Tab(value: child.string("value"), role: role) {
-            BloomTreeNodeView(node: child, model: model, namespace: namespace)
+            BloomTreeNodeBoxView(
+                box: model.box(for: child.id, fallback: child),
+                model: model,
+                namespace: namespace
+            )
         } label: {
             if let icon = child.props["icon"] as? String {
                 Label(child.string("label"), systemImage: icon)
@@ -494,7 +515,7 @@ private struct BloomSearchToolbarBehavior: ViewModifier {
 
 private struct BloomTreeAvailableBottomAccessory: ViewModifier {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *),
@@ -570,26 +591,38 @@ private struct BloomTreeTabBarOptions: ViewModifier {
 @available(iOS 18.0, *)
 private struct BloomTreeTabSidebarChrome: ViewModifier {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     func body(content: Content) -> AnyView {
         var result = AnyView(content)
         if let header = node.slots["sidebarHeader"] {
             result = AnyView(
                 result.tabViewSidebarHeader {
-                    BloomTreeNodeView(node: header, model: model, namespace: namespace)
+                    BloomTreeNodeBoxView(
+                        box: model.box(for: header.id, fallback: header),
+                        model: model,
+                        namespace: namespace
+                    )
                 })
         }
         if let footer = node.slots["sidebarFooter"] {
             result = AnyView(
                 result.tabViewSidebarFooter {
-                    BloomTreeNodeView(node: footer, model: model, namespace: namespace)
+                    BloomTreeNodeBoxView(
+                        box: model.box(for: footer.id, fallback: footer),
+                        model: model,
+                        namespace: namespace
+                    )
                 })
         }
         if let bottom = node.slots["sidebarBottomBar"] {
             result = AnyView(
                 result.tabViewSidebarBottomBar {
-                    BloomTreeNodeView(node: bottom, model: model, namespace: namespace)
+                    BloomTreeNodeBoxView(
+                        box: model.box(for: bottom.id, fallback: bottom),
+                        model: model,
+                        namespace: namespace
+                    )
                 })
         }
         return result
@@ -599,14 +632,18 @@ private struct BloomTreeTabSidebarChrome: ViewModifier {
 @available(iOS 26.0, *)
 private struct BloomTreeBottomAccessory: ViewModifier {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     func body(content: Content) -> some View {
         content.tabViewBottomAccessory {
             let slot = placement == .inline ? "inlineAccessory" : "bottomAccessory"
             if let accessory = node.slots[slot] ?? node.slots["bottomAccessory"] {
-                BloomTreeNodeView(node: accessory, model: model, namespace: namespace)
+                BloomTreeNodeBoxView(
+                    box: model.box(for: accessory.id, fallback: accessory),
+                    model: model,
+                    namespace: namespace
+                )
             } else {
                 EmptyView()
             }
@@ -616,7 +653,7 @@ private struct BloomTreeBottomAccessory: ViewModifier {
 
 struct BloomTreePresentation: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID? = nil
     @State private var localPresented: Bool?
     @State private var pencilLease = BloomNativePencilPresentationLease()
@@ -681,7 +718,7 @@ struct BloomTreePresentation: View {
 
 struct BloomTreeAlert: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID? = nil
     @State private var localPresented: Bool?
     private var renderer: BloomTreeNodeView {
@@ -721,7 +758,7 @@ struct BloomTreeAlert: View {
 @available(iOS 16.0, *)
 private struct BloomTreePresentationOptions: ViewModifier {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     @State private var localDetent: PresentationDetent?
     @State private var detentRevision = 0
 

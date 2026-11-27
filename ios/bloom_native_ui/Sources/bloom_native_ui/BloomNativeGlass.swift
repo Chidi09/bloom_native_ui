@@ -2,7 +2,7 @@ import SwiftUI
 
 struct BloomTreeGlass: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     var namespace: Namespace.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var content: AnyView {
@@ -81,7 +81,7 @@ struct BloomTreeGlass: View {
 
 struct BloomTreeGlassGroup: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     @Namespace private var namespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var children: some View {

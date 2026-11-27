@@ -131,7 +131,7 @@ private struct BloomNativeChart3DSurface {
 @available(iOS 26.0, *)
 private struct BloomNativeChart3DView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localPose: Chart3DPose = .default
   @State private var hasLocalPose = false
   @State private var poseRevision = 0

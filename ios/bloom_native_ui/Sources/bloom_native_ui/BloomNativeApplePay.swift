@@ -13,7 +13,7 @@ func bloomApplePayView(
 
 private struct BloomTreeApplePay: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let namespace: Namespace.ID?
 
   var body: some View {

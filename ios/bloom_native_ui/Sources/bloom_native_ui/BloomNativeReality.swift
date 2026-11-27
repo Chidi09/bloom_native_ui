@@ -12,7 +12,7 @@ func bloomNativeRealityView(node: BloomTreeNode, model: BloomPropsModel) -> AnyV
 
 private struct BloomRealityHostView: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
 
     @ViewBuilder var body: some View {
         #if canImport(RealityKit)

@@ -54,13 +54,16 @@ private func nativeChild(
 ) -> AnyView {
     guard let child = node.slots[name] else { return AnyView(EmptyView()) }
     return AnyView(
-        BloomTreeNodeView(node: child, model: model, namespace: namespace).id(
-            child.id + ":" + child.type))
+        BloomTreeNodeBoxView(
+            box: model.box(for: child.id, fallback: child),
+            model: model,
+            namespace: namespace
+        ).id(child.id + ":" + child.type))
 }
 
 private struct BloomTreeNavigationStack: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @State private var localPath: [String]?
     @State private var pathRevision = 0
@@ -125,7 +128,7 @@ struct BloomNavigationToolbarRole: ViewModifier {
 @available(iOS 16.0, *)
 private struct BloomTreeNavigationSplitView: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @State private var localVisibility: String?
     @State private var visibilityRevision = 0
@@ -229,13 +232,17 @@ private struct BloomTreeNavigationSplitView: View {
 
 private struct BloomTreeTabSectionFallback: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     var body: some View {
         VStack(alignment: .leading) {
             Text(node.string("title")).font(.headline)
             ForEach(node.children) { child in
-                BloomTreeNodeView(node: child, model: model, namespace: namespace)
+                BloomTreeNodeBoxView(
+                    box: model.box(for: child.id, fallback: child),
+                    model: model,
+                    namespace: namespace
+                )
             }
         }
     }

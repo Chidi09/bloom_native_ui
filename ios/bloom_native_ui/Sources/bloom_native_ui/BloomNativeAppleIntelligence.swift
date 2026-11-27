@@ -14,7 +14,7 @@ func bloomNativeAppleIntelligenceView(
 
 private struct BloomImagePlaygroundHost: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
 
     private var content: AnyView {

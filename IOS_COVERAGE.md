@@ -109,9 +109,11 @@ Apple uses “Tab views” for a macOS component; iOS system tabs appear under �
 
 ## Apple Dev Docs gap closure & performance pass (2026-11-26)
 
-- Added incremental tree diffing (`BloomNativeTreeDiff` -> `patchTree`) and
-  per-node SwiftUI `BloomNodeBox` / `BloomTreeNodeBoxView` observation with
-  zero-hop main-thread dispatch.
+- Added incremental tree diffing (`BloomNativeTreeDiffer` -> `patchTree`),
+  per-node SwiftUI `BloomNodeBox` / `BloomTreeNodeBoxView` observation (with
+  `let model: BloomPropsModel` on tree subviews so unchanged nodes never
+  re-evaluate), `BloomImageCache` / `BloomCachedAsyncImage` off-thread
+  decoding, `BloomHaptics`, and zero-hop main-thread dispatch.
 - Added iOS 26 native SwiftUI `WebView` / `WebPage` (with `findNavigator`,
   `webViewContentBackground`, `webViewMagnificationGestures`, `webViewLinkPreviews`)
   and `WKWebView` fallback for iOS 15–25.

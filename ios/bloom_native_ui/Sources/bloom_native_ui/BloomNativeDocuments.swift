@@ -474,7 +474,7 @@ private struct BloomNativePencilCanvasView: UIViewRepresentable {
 @MainActor
 private struct BloomNativeDocumentScannerView: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @State private var presented = false
     @State private var presentingWindow: UIWindow?

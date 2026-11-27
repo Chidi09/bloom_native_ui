@@ -32,7 +32,7 @@ func bloomNativeRichTextEditorView(
 @available(iOS 26.0, *)
 private struct BloomNativeAttributedTextEditor: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     @State private var localText: AttributedString?
     @State private var localSelection: AttributedTextSelection?
     @State private var contentRevision = 0
@@ -399,7 +399,7 @@ private extension AttributedString {
 
 private struct BloomNativePlainRichTextEditor: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     @State private var localText: String?
     @State private var revision = 0
 

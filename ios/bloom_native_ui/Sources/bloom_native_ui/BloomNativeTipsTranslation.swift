@@ -113,7 +113,7 @@ func bloomConfigureTips(_ arguments: Any?, result: @escaping FlutterResult) {
 @available(iOS 17.4, *)
 private struct BloomTreeTranslationPresentation: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let namespace: Namespace.ID?
   @State private var localPresented: Bool?
   @State private var localRevision = 0
@@ -162,7 +162,7 @@ private struct BloomTreeTranslationPresentation: View {
 @available(iOS 17.0, *)
 private struct BloomNativeTipView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
 
   private var tip: BloomTreeTip {
     BloomTreeTip(node: node)
@@ -184,7 +184,7 @@ private struct BloomNativeTipView: View {
 @available(iOS 17.0, *)
 private struct BloomNativePopoverTipView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   let namespace: Namespace.ID?
 
   private var content: BloomTreeNodeView {

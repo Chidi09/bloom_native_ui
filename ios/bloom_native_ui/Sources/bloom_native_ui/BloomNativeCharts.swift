@@ -73,7 +73,7 @@ private struct BloomNativeChartData: Identifiable {
 @available(iOS 16.0, *)
 private struct BloomNativeChartView: View {
   let node: BloomTreeNode
-  @ObservedObject var model: BloomPropsModel
+  let model: BloomPropsModel
   @State private var localSelection: Double?
   @State private var hasLocalSelection = false
   @State private var selectionRevision = 0

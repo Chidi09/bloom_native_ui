@@ -71,7 +71,7 @@ private struct BloomSystemWebViewHost: View {
     @available(iOS 26.0, *)
     private struct BloomSwiftUIWebView: View {
         let node: BloomTreeNode
-        @ObservedObject var model: BloomPropsModel
+        let model: BloomPropsModel
         @State private var page = WebPage()
         @State private var loadedURL = ""
         @State private var findPresented = false

@@ -16,7 +16,7 @@ func bloomEffectView(node: BloomTreeNode, model: BloomPropsModel, namespace: Nam
 
 private struct BloomNativeEffect: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let namespace: Namespace.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var content: AnyView {
@@ -188,7 +188,7 @@ private struct BloomNativeEffect: View {
 
 private struct BloomWindowActivityEffect: View {
     let node: BloomTreeNode
-    @ObservedObject var model: BloomPropsModel
+    let model: BloomPropsModel
     let content: AnyView
     @Environment(\.scenePhase) private var scenePhase
 
@@ -216,7 +216,7 @@ private struct BloomWindowActivityEffect: View {
         @available(iOS 27.0, *)
         private struct AppearsActiveReader: View {
             let node: BloomTreeNode
-            @ObservedObject var model: BloomPropsModel
+            let model: BloomPropsModel
             let content: AnyView
             @Environment(\.appearsActive) private var appearsActive
 
