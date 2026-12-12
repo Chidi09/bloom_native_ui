@@ -109,6 +109,7 @@ internal fun BloomTreeNodeView(
     bloomControlView(node, store, modifier)?.let { return }
     bloomEffectView(node, store, modifier)?.let { return }
     bloomGlassView(node, store, modifier)?.let { return }
+    bloomMotionView(node, store, modifier)?.let { return }
     bloomCanvasView(node, store, modifier)?.let { return }
     bloomGraphicsView(node, store, modifier)?.let { return }
     bloomRichTextEditorView(node, store, modifier)?.let { return }
@@ -226,7 +227,7 @@ internal fun BloomTreeNodeView(
             }
         }
         "opacity" -> {
-            val value = node.double("value", 1.0).toFloat().coerceIn(0f, 1f)
+            val value = bloomAnimatedOpacity(node)
             BloomTreeSlot(node, "content", store, modifier.graphicsLayer { alpha = value })
         }
         "navigationTitle" -> BloomTreeSlot(node, "content", store, modifier)

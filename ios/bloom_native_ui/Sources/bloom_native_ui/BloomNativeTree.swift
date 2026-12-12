@@ -71,6 +71,20 @@ struct BloomTreeNode: Identifiable {
         default: return .leading
         }
     }
+    /// `BloomNativeStack` alignment names, shared with Android's Box mapping.
+    var stackAlignment: Alignment {
+        switch string("alignment") {
+        case "topLeading", "topStart": return .topLeading
+        case "topCenter", "top": return .top
+        case "topTrailing", "topEnd": return .topTrailing
+        case "leading", "centerStart": return .leading
+        case "trailing", "centerEnd": return .trailing
+        case "bottomLeading", "bottomStart": return .bottomLeading
+        case "bottomCenter", "bottom": return .bottom
+        case "bottomTrailing", "bottomEnd": return .bottomTrailing
+        default: return .center
+        }
+    }
     var alignment: Alignment {
         switch string("alignment") {
         case "leading": return .leading
@@ -231,6 +245,9 @@ struct BloomTreeNodeView: View {
         if let view = bloomEffectView(node: node, model: model, namespace: namespace) {
             return view
         }
+        if let view = bloomMotionView(node: node, model: model, namespace: namespace) {
+            return view
+        }
         switch node.type {
         case "text":
             if let attr = BloomNativeRichTextHelper.buildAttributedString(
@@ -266,7 +283,7 @@ struct BloomTreeNodeView: View {
                     children
                 })
         case "row": return AnyView(HStack(spacing: node.number("spacing", 12)) { children })
-        case "stack": return AnyView(ZStack { children })
+        case "stack": return AnyView(ZStack(alignment: node.stackAlignment) { children })
         case "spacer":
             return AnyView(
                 Spacer(

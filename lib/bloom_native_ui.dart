@@ -33,6 +33,7 @@ export 'src/native/system_views.dart';
 export 'src/native/charts.dart';
 
 export 'src/native/effects.dart';
+export 'src/native/motion.dart';
 
 export 'src/native/system_experiences.dart';
 
