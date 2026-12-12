@@ -146,6 +146,11 @@ internal fun BloomTreeNodeView(
                     val child = store.nodeOrNull(childId)
                     if (child?.type == "spacer") {
                         Spacer(modifier = Modifier.weight(1f))
+                    } else if (bloomExpandsWidth(childId, store)) {
+                        // SwiftUI shares an HStack between children with
+                        // maxWidth .infinity; fillMaxWidth alone in a Row
+                        // would give the first one all the space.
+                        BloomTreeNodeById(id = childId, store = store, modifier = Modifier.weight(1f))
                     } else {
                         BloomTreeNodeById(id = childId, store = store)
                     }
@@ -304,7 +309,7 @@ private fun BloomTextNode(node: BloomTreeNode, modifier: Modifier) {
 
 @Composable
 private fun BloomSymbolNode(node: BloomTreeNode, modifier: Modifier) {
-    val icon = BloomIconMapper.resolve(node.string("name")) ?: return
+    val icon = bloomIcon(node.string("name")) ?: return
     val size = node.double("size", 24.0).coerceAtLeast(1.0).dp
     val tint = node.color("color") ?: LocalContentColor.current
     val a11y = node.nullableString("accessibilityLabel")
@@ -372,7 +377,8 @@ private fun BloomTreeScroll(
     }
     val contentNodeId = node.slotIds["content"]
     val contentNode = contentNodeId?.let { store.nodeOrNull(it) }
-    val itemIds = if (contentNode != null && contentNode.type in setOf("column", "row", "lazyVStack", "lazyHStack")) {
+    val flattened = contentNode != null && contentNode.type in setOf("column", "row", "lazyVStack", "lazyHStack")
+    val itemIds = if (flattened) {
         contentNode.childIds
     } else {
         listOfNotNull(contentNodeId)
@@ -432,10 +438,18 @@ private fun BloomTreeScroll(
             }
     }
 
+    // Keep the flattened stack's spacing, and let the last item scroll clear
+    // of a floating tab bar.
+    val itemSpacing = if (flattened && contentNode != null) {
+        contentNode.double("spacing", if (contentNode.type.startsWith("lazy")) 0.0 else 12.0).dp
+    } else 0.dp
+    val bottomInset = LocalBloomBottomBarInset.current
+
     if (isHorizontal) {
         LazyRow(
             state = listState,
             flingBehavior = snapBehavior ?: androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior(),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             modifier = modifier,
         ) {
             items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
@@ -446,6 +460,8 @@ private fun BloomTreeScroll(
         LazyColumn(
             state = listState,
             flingBehavior = snapBehavior ?: androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior(),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomInset),
             modifier = modifier,
         ) {
             items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
@@ -635,4 +651,17 @@ internal fun bloomTextStyle(style: String): TextStyle = when (style) {
     "caption" -> MaterialTheme.typography.bodySmall
     "caption2" -> MaterialTheme.typography.labelSmall
     else -> MaterialTheme.typography.bodyLarge
+}
+
+/**
+ * Whether the node (looking through single-content wrappers such as padding,
+ * glass or effects) is a frame that expands to the available width.
+ */
+internal fun bloomExpandsWidth(id: String, store: BloomTreeStore, depth: Int = 0): Boolean {
+    if (depth > 16) return false
+    val node = store.nodeOrNull(id) ?: return false
+    if (node.type == "frame") return node.bool("expandWidth")
+    val content = node.slotIds["content"] ?: return false
+    if (node.childIds.isNotEmpty() || node.slotIds.size != 1) return false
+    return bloomExpandsWidth(content, store, depth + 1)
 }

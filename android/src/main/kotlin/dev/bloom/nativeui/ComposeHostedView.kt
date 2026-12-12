@@ -1,5 +1,10 @@
 package dev.bloom.nativeui
 
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedDispatcher
+import android.content.ContextWrapper
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -372,6 +377,12 @@ internal class ComposeHostedView(
 
     init {
         owner.start()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.findActivity()?.let {
+                owner.onBackPressedDispatcher.setOnBackInvokedDispatcher(it.onBackInvokedDispatcher)
+            }
+        }
+        composeView.setViewTreeOnBackPressedDispatcherOwner(owner)
         composeView.setViewTreeLifecycleOwner(owner)
         composeView.setViewTreeSavedStateRegistryOwner(owner)
         composeView.setViewTreeViewModelStoreOwner(owner)
@@ -481,7 +492,14 @@ internal fun Any?.asStringKeyMapOrNull(): Map<String, Any?>? {
 }
 
 private class HostedOwner : LifecycleOwner, SavedStateRegistryOwner,
-    ViewModelStoreOwner {
+    ViewModelStoreOwner, OnBackPressedDispatcherOwner {
+    /**
+     * FlutterActivity is not a ComponentActivity, so nothing above this view
+     * provides a dispatcher and Compose's BackHandler would throw. With no
+     * enabled callback the dispatcher stays unregistered and Flutter handles
+     * back as usual.
+     */
+    override val onBackPressedDispatcher = OnBackPressedDispatcher(null)
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
     override val viewModelStore = ViewModelStore()
@@ -509,4 +527,10 @@ private class HostedOwner : LifecycleOwner, SavedStateRegistryOwner,
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         viewModelStore.clear()
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

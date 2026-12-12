@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,7 +81,10 @@ internal fun bloomMotionView(
         val radius = bloomAnimatedFloat(
             node, "radius", node.double("radius").toFloat().coerceAtLeast(0f))
         // Modifier.blur is a no-op before Android 12 (API 31).
-        BloomTreeSlot(node, "content", store, modifier.blur(radius.dp))
+        BloomTreeSlot(node, "content", store, modifier.blur(
+            radius.dp,
+            edgeTreatment = if (node.bool("opaque")) BlurredEdgeTreatment.Rectangle else BlurredEdgeTreatment.Unbounded,
+        ))
     }
     else -> null
 }

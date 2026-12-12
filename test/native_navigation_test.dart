@@ -49,6 +49,7 @@ void main() {
         'sidebarAdaptable': true,
         'tabBarVisibility': 'automatic',
         'tabBarBackgroundVisibility': 'automatic',
+        'androidTabBarStyle': 'capsule',
       });
       expect(children[0]['type'], 'tabSection');
       expect((children[1]['props'] as Map)['role'], 'search');
@@ -150,12 +151,14 @@ void main() {
         subtitle: '128 items',
         child: BloomNativeText('Grid'),
       );
-      expect(withSubtitle.toMap()['props'], containsPair('subtitle', '128 items'));
+      expect(
+          withSubtitle.toMap()['props'], containsPair('subtitle', '128 items'));
       final without = BloomNativeNavigation(
         title: 'Photos',
         child: BloomNativeText('Grid'),
       );
-      expect((without.toMap()['props'] as Map).containsKey('subtitle'), isFalse);
+      expect(
+          (without.toMap()['props'] as Map).containsKey('subtitle'), isFalse);
     });
 
     test('navigation title menu and native bar preferences serialize', () {
@@ -183,6 +186,29 @@ void main() {
           }),
           isTrue);
       expect(invoked, isTrue);
+    });
+
+    test('tabs encode the Android tab bar style', () {
+      BloomNativeTabs tabsWith(BloomNativeAndroidTabBarStyle? style) =>
+          style == null
+              ? BloomNativeTabs(selectedId: 'home', tabs: [
+                  BloomNativeTab(
+                      id: 'home', label: 'Home', child: BloomNativeText('H')),
+                ])
+              : BloomNativeTabs(
+                  selectedId: 'home',
+                  androidTabBarStyle: style,
+                  tabs: [
+                    BloomNativeTab(
+                        id: 'home', label: 'Home', child: BloomNativeText('H')),
+                  ],
+                );
+      expect(tabsWith(null).toMap()['props'],
+          containsPair('androidTabBarStyle', 'capsule'));
+      expect(
+          tabsWith(BloomNativeAndroidTabBarStyle.floatingToolbar)
+              .toMap()['props'],
+          containsPair('androidTabBarStyle', 'floatingToolbar'));
     });
 
     test('adaptable tabs persist customization under a stable storage key', () {

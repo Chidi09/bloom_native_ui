@@ -208,6 +208,18 @@ class BloomNativeTab extends BloomNativeNode {
         });
 }
 
+/// How compact Android screens draw the tab bar. iOS always uses the system
+/// tab bar, and wide Android screens use a navigation rail.
+enum BloomNativeAndroidTabBarStyle {
+  /// A flat rounded capsule with icon-over-label tabs and a soft pill behind
+  /// the selected tab, as in Samsung One UI. A search-role tab becomes a round
+  /// button beside it.
+  capsule,
+
+  /// The Material 3 Expressive `HorizontalFloatingToolbar`.
+  floatingToolbar,
+}
+
 class BloomNativeTabs extends BloomNativeNode {
   BloomNativeTabs({
     super.key,
@@ -229,6 +241,8 @@ class BloomNativeTabs extends BloomNativeNode {
         BloomNativeBarVisibility.automatic,
     BloomNativeBarBackgroundVisibility tabBarBackgroundVisibility =
         BloomNativeBarBackgroundVisibility.automatic,
+    BloomNativeAndroidTabBarStyle androidTabBarStyle =
+        BloomNativeAndroidTabBarStyle.capsule,
   }) : super(
             type: 'tabs',
             props: {
@@ -239,6 +253,7 @@ class BloomNativeTabs extends BloomNativeNode {
               'customizationKey': customizationKey,
               'tabBarVisibility': tabBarVisibility.name,
               'tabBarBackgroundVisibility': tabBarBackgroundVisibility.name,
+              'androidTabBarStyle': androidTabBarStyle.name,
             },
             slots: {
               if (bottomAccessory != null) 'bottomAccessory': bottomAccessory,

@@ -67,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalView
@@ -107,6 +108,11 @@ private fun BloomNavigationScaffold(
     val largeTitle = node.bool("largeTitle", true)
     val toolbarHidden = node.string("toolbarVisibility") == "hidden"
     val hasSearch = node.props.containsKey("searchText")
+    val barBackgroundHidden = node.string("toolbarBackgroundVisibility") == "hidden"
+    val barColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = Color.Transparent,
+        scrolledContainerColor = if (barBackgroundHidden) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+    )
     val scrollBehavior = if (largeTitle) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
     var titleMenuExpanded by remember { mutableStateOf(false) }
 
@@ -149,6 +155,7 @@ private fun BloomNavigationScaffold(
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = Color.Transparent,
         topBar = {
             if (!toolbarHidden) {
                 Column {
@@ -159,6 +166,7 @@ private fun BloomNavigationScaffold(
                                 if (node.slotIds.containsKey("leading")) BloomTreeSlot(node, "leading", store)
                             },
                             actions = actionsBlock,
+                            colors = barColors,
                             scrollBehavior = scrollBehavior,
                         )
                     } else {
@@ -168,6 +176,7 @@ private fun BloomNavigationScaffold(
                                 if (node.slotIds.containsKey("leading")) BloomTreeSlot(node, "leading", store)
                             },
                             actions = actionsBlock,
+                            colors = barColors,
                             scrollBehavior = scrollBehavior,
                         )
                     }
@@ -196,7 +205,9 @@ private fun BloomNavigationScaffold(
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            BloomTreeSlot(node, "content", store)
+            CompositionLocalProvider(LocalBloomSafeAreaPadding provides innerPadding) {
+                BloomTreeSlot(node, "content", store)
+            }
         }
     }
 }
@@ -210,7 +221,13 @@ private fun BloomIntegratedSearchBar(node: BloomTreeNode, store: BloomTreeStore)
     val scopes = node.mapList("searchScopes")
     var selectedScope by remember { mutableStateOf(node.nullableString("searchScope") ?: scopes.firstOrNull()?.get("id") as? String) }
 
-    LaunchedEffect(propQuery) { query = propQuery }
+    // Adopt Dart's text only once Dart has seen our latest edit, so a stale
+    // echo cannot overwrite characters typed in the meantime.
+    var queryRevision by remember { mutableIntStateOf(0) }
+    val queryAck = store.acknowledged(node.id)
+    LaunchedEffect(propQuery, queryAck) {
+        if (queryAck >= queryRevision) query = propQuery
+    }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         DockedSearchBar(
@@ -219,7 +236,7 @@ private fun BloomIntegratedSearchBar(node: BloomTreeNode, store: BloomTreeStore)
                     query = query,
                     onQueryChange = {
                         query = it
-                        store.emitTreeEvent(node.id, "search", it)
+                        queryRevision = store.emitTreeEvent(node.id, "search", it)
                     },
                     onSearch = {
                         store.emitTreeEvent(node.id, "searchSubmit", query)
@@ -239,7 +256,7 @@ private fun BloomIntegratedSearchBar(node: BloomTreeNode, store: BloomTreeStore)
                                 onClick = {
                                     query = ""
                                     active = false
-                                    store.emitTreeEvent(node.id, "search", "")
+                                    queryRevision = store.emitTreeEvent(node.id, "search", "")
                                     store.emitTreeEvent(node.id, "searchCancelled", null)
                                 },
                             ) { Icon(Icons.Rounded.Close, contentDescription = "Clear") }
@@ -465,7 +482,7 @@ private fun BloomAdaptiveTabsView(
                 for (tab in flatTabs) {
                     val tabId = tab.string("value")
                     val badge = tab.int("badge", 0)
-                    val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
+                    val icon = bloomIcon(tab.nullableString("icon")) ?: Icons.Rounded.Search
                     NavigationRailItem(
                         selected = tabId == activeTab?.string("value"),
                         onClick = { selectTab(tabId) },
@@ -515,7 +532,9 @@ private fun BloomAdaptiveTabsView(
     val mainTabs = if (searchTab != null) flatTabs.filter { it.id != searchTab.id } else flatTabs
 
     Box(modifier = modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalBloomBottomBarInset provides 104.dp) {
+        CompositionLocalProvider(
+            LocalBloomBottomBarInset provides if (node.slotIds.containsKey("bottomAccessory")) 172.dp else 104.dp,
+        ) {
             if (activeTab != null) {
                 Crossfade(
                     targetState = activeTab.id,
@@ -538,6 +557,35 @@ private fun BloomAdaptiveTabsView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          if (node.string("androidTabBarStyle", "capsule") != "floatingToolbar") {
+            if (node.slotIds.containsKey("bottomAccessory")) {
+                BloomCapsuleSurface {
+                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                        BloomTreeSlot(node, "bottomAccessory", store)
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (mainTabs.isNotEmpty()) {
+                    BloomCapsuleTabBar(
+                        tabs = mainTabs,
+                        selectedValue = activeTab?.string("value"),
+                        onSelect = selectTab,
+                    )
+                }
+                if (searchTab != null) {
+                    val searchId = searchTab.string("value")
+                    BloomCapsuleCircleButton(
+                        tab = searchTab,
+                        selected = activeTab?.string("value") == searchId,
+                        onClick = { selectTab(searchId) },
+                    )
+                }
+            }
+          } else {
             if (node.slotIds.containsKey("bottomAccessory")) {
                 HorizontalFloatingToolbar(
                     expanded = true,
@@ -552,7 +600,7 @@ private fun BloomAdaptiveTabsView(
                     val tabId = tab.string("value")
                     val selected = tabId == activeTab?.string("value")
                     val badge = tab.int("badge", 0)
-                    val icon = BloomIconMapper.resolve(tab.nullableString("icon")) ?: Icons.Rounded.Search
+                    val icon = bloomIcon(tab.nullableString("icon")) ?: Icons.Rounded.Search
                     val interactionSource = remember(tab.id) { MutableInteractionSource() }
                     ToggleButton(
                         checked = selected,
@@ -587,7 +635,7 @@ private fun BloomAdaptiveTabsView(
                             onClick = { selectTab(searchId) },
                         ) {
                             Icon(
-                                BloomIconMapper.resolve(searchTab.nullableString("icon")) ?: Icons.Rounded.Search,
+                                bloomIcon(searchTab.nullableString("icon")) ?: Icons.Rounded.Search,
                                 contentDescription = searchTab.string("label", "Search"),
                             )
                         }
@@ -601,6 +649,7 @@ private fun BloomAdaptiveTabsView(
                     content = toolbarContent,
                 )
             }
+          }
         }
     }
 }

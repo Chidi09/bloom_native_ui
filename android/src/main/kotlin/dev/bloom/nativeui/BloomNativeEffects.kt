@@ -74,10 +74,7 @@ internal fun bloomEffectView(
     "effect.zoomTransition", "effect.locale", "effect.direction" -> {
         BloomTreeSlot(node, "content", store, modifier)
     }
-    "effect.safeArea" -> {
-        val m = if (node.bool("ignore", true)) modifier else modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-        BloomTreeSlot(node, "content", store, m)
-    }
+    "effect.safeArea" -> BloomSafeAreaEffect(node, store, modifier)
     "effect.safeAreaBar" -> {
         val isHorizontal = node.string("axis") == "horizontal"
         if (isHorizontal) {
@@ -158,8 +155,7 @@ internal fun bloomGlassView(
             val tint = node.color("tint")
             Box(
                 modifier = modifier
-                    .clip(shape)
-                    .bloomGlass(node.double("cornerRadius", 24.0).dp, tint)
+                    .bloomGlass(shape, tint, material)
                     .padding(2.dp),
             ) {
                 BloomTreeSlot(node, "content", store)

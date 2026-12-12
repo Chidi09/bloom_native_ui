@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -72,26 +73,31 @@ internal fun bloomContentFor(
  * view's own bounds with an expressive specular rim.
  */
 @Composable
-internal fun Modifier.bloomGlass(cornerRadius: Dp, tint: Color?): Modifier {
-    val shape = RoundedCornerShape(cornerRadius)
-    val surface = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
-    val fill = if (tint == null) surface else {
-        androidx.compose.ui.graphics.lerp(surface, tint.copy(alpha = 1f), 0.25f)
+internal fun Modifier.bloomGlass(cornerRadius: Dp, tint: Color?): Modifier =
+    bloomGlass(RoundedCornerShape(cornerRadius), tint, "regular")
+
+/**
+ * Android's stand-in for Liquid Glass. `regular` is a mostly opaque frosted
+ * surface; `clear` is a thin, see-through pane (a light wash, a top sheen and
+ * a hairline rim) so color behind it stays visible, as Apple describes clear
+ * glass. A tint is mixed by its own alpha.
+ */
+@Composable
+internal fun Modifier.bloomGlass(shape: Shape, tint: Color?, material: String): Modifier {
+    val clear = material == "clear"
+    val base = MaterialTheme.colorScheme.surface.copy(alpha = if (clear) 0.16f else 0.78f)
+    val fill = if (tint == null) base else {
+        androidx.compose.ui.graphics.lerp(base, tint.copy(alpha = base.alpha), (tint.alpha * if (clear) 1f else 0.25f).coerceIn(0f, 1f))
     }
+    val rim = if (clear) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     return clip(shape)
         .background(fill)
         .background(
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                colors = listOf(Color.White.copy(alpha = if (clear) 0.14f else 0.22f), Color.Transparent),
             ),
         )
-        .border(
-            BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-            ),
-            shape,
-        )
+        .border(BorderStroke(1.dp, rim), shape)
 }
 
 @Composable
@@ -99,7 +105,7 @@ private fun GlassPanel(state: BloomPropsState) {
     val props = BloomProps(state.props)
     val title = props.string("title")
     val subtitle = props.string("subtitle")
-    val icon = BloomIconMapper.resolve(props.string("icon"))
+    val icon = bloomIcon(props.string("icon"))
     val radius = props.double("cornerRadius", 24.0).toFloat().dp
     Row(
         modifier = Modifier.fillMaxSize().bloomGlass(radius, props.color("tint"))
@@ -129,7 +135,7 @@ private fun GlassPanel(state: BloomPropsState) {
 private fun GlassButton(state: BloomPropsState) {
     val props = BloomProps(state.props)
     val label = props.string("label") ?: ""
-    val icon = BloomIconMapper.resolve(props.string("icon"))
+    val icon = bloomIcon(props.string("icon"))
     val enabled = props.bool("enabled", true)
     val onClick = { state.emit("press", null) }
     val content: @Composable () -> Unit = {
@@ -234,7 +240,7 @@ private fun GlassTabBar(state: BloomPropsState) {
         items.forEach { item ->
             val id = item["id"] as? String ?: return@forEach
             val label = item["label"] as? String ?: ""
-            val icon = BloomIconMapper.resolve(item["icon"] as? String)
+            val icon = bloomIcon(item["icon"] as? String)
             val selected = localId == id
             val bgColor by animateColorAsState(
                 targetValue = if (selected) {
