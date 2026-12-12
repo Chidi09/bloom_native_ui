@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -352,10 +353,13 @@ private fun BloomNavigationStackView(
             },
         label = "navStack",
     ) { currentRoute ->
+        // Pages are opaque, like iOS's system background, so the outgoing
+        // page never shows through a transparent scaffold during a push.
+        val pageBackground = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
         if (currentRoute == null) {
-            BloomTreeSlot(node, "root", store)
+            Box(modifier = pageBackground) { BloomTreeSlot(node, "root", store) }
         } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = pageBackground) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

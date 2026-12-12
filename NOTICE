@@ -1,0 +1,5 @@
+Android icons (android/src/main/res/drawable/bloom_sym_*.xml) are Material
+Symbols (Rounded) from Google's material-design-icons project
+(https://github.com/google/material-design-icons), licensed under the Apache
+License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). They are
+unmodified apart from removing the theme tint attribute.

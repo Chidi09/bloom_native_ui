@@ -23,7 +23,11 @@
   matching SwiftUI's `ignoresSafeArea`. The bar turns solid once you scroll.
 - Android fixes:
   - Search no longer crashes inside a FlutterActivity. The host now provides a
-    back dispatcher, wired to the platform back gesture on Android 13+.
+    back dispatcher, wired to the platform back gesture on Android 13+. Under a
+    ComponentActivity (FlutterFragmentActivity) it uses the activity's own
+    dispatcher.
+  - Navigation stack pages are opaque, so a transparent scaffold doesn't show
+    the outgoing page through it.
   - The search field no longer drops typed characters to stale Dart echoes.
   - Siblings that expand to full width share a row instead of the first one
     taking all of it.

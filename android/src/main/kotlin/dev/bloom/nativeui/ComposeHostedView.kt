@@ -377,12 +377,17 @@ internal class ComposeHostedView(
 
     init {
         owner.start()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.findActivity()?.let {
-                owner.onBackPressedDispatcher.setOnBackInvokedDispatcher(it.onBackInvokedDispatcher)
+        // A ComponentActivity host (FlutterFragmentActivity) already owns the
+        // real dispatcher: use it. Only a plain FlutterActivity needs ours.
+        val activity = context.findActivity()
+        if (activity is OnBackPressedDispatcherOwner) {
+            composeView.setViewTreeOnBackPressedDispatcherOwner(activity)
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null) {
+                owner.onBackPressedDispatcher.setOnBackInvokedDispatcher(activity.onBackInvokedDispatcher)
             }
+            composeView.setViewTreeOnBackPressedDispatcherOwner(owner)
         }
-        composeView.setViewTreeOnBackPressedDispatcherOwner(owner)
         composeView.setViewTreeLifecycleOwner(owner)
         composeView.setViewTreeSavedStateRegistryOwner(owner)
         composeView.setViewTreeViewModelStoreOwner(owner)
