@@ -167,7 +167,7 @@ private fun BloomLabelComponent(node: BloomTreeNode, store: BloomTreeStore, modi
         if (node.slotIds.containsKey("icon")) {
             BloomTreeSlot(node, "icon", store)
         } else {
-            val icon = BloomIconMapper.resolve(node.nullableString("systemImage"))
+            val icon = bloomIcon(node.nullableString("systemImage"))
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         }
         Text(node.string("title"), style = MaterialTheme.typography.bodyLarge)
@@ -511,7 +511,7 @@ private fun BloomContentUnavailableComponent(node: BloomTreeNode, store: BloomTr
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val icon = BloomIconMapper.resolve(node.nullableString("systemImage"))
+        val icon = bloomIcon(node.nullableString("systemImage"))
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

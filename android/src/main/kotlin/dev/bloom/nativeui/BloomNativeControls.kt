@@ -148,7 +148,7 @@ private fun BloomControlButton(
         if (node.slotIds.containsKey("label")) {
             BloomTreeSlot(node, "label", store)
         } else {
-            val icon = BloomIconMapper.resolve(node.nullableString("icon"))
+            val icon = bloomIcon(node.nullableString("icon"))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -736,7 +736,7 @@ private fun BloomControlMenu(
     modifier: Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val icon = BloomIconMapper.resolve(node.nullableString("icon"))
+    val icon = bloomIcon(node.nullableString("icon"))
     Box(modifier = modifier) {
         FilledTonalButton(onClick = { expanded = true }) {
             if (icon != null) {
@@ -762,7 +762,7 @@ internal fun BloomMenuChildren(
         when (child.type) {
             "divider" -> HorizontalDivider()
             "button" -> {
-                val icon = BloomIconMapper.resolve(child.nullableString("icon"))
+                val icon = bloomIcon(child.nullableString("icon"))
                 DropdownMenuItem(
                     text = { Text(child.string("label")) },
                     leadingIcon = icon?.let { vec -> { Icon(vec, contentDescription = null) } },
