@@ -119,7 +119,36 @@ private struct BloomNativeChartView: View {
     "\(node.acknowledged(by: model)):\(String(describing: node.props["selectedY"] ?? NSNull()))"
   }
 
-  private var chart: some View {
+  /// Optional per-series colors from Dart's `seriesColors`, in declaration order.
+  private var seriesColorScale: (domain: [String], range: [Color]) {
+    let entries = node.props["seriesColors"] as? [[String: Any]] ?? []
+    var domain: [String] = []
+    var range: [Color] = []
+    for entry in entries {
+      guard let series = entry["series"] as? String,
+        let argb = entry["argb"] as? NSNumber
+      else { continue }
+      let v = UInt32(truncating: argb)
+      domain.append(series)
+      range.append(
+        Color(
+          .sRGB, red: Double((v >> 16) & 255) / 255,
+          green: Double((v >> 8) & 255) / 255,
+          blue: Double(v & 255) / 255, opacity: Double((v >> 24) & 255) / 255))
+    }
+    return (domain, range)
+  }
+
+  @ViewBuilder private var chart: some View {
+    let scale = seriesColorScale
+    if scale.domain.isEmpty {
+      baseChart
+    } else {
+      baseChart.chartForegroundStyleScale(domain: scale.domain, range: scale.range)
+    }
+  }
+
+  private var baseChart: some View {
     Chart(data) { datum in
       mark(datum)
     }

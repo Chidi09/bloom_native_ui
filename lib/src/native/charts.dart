@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 
 import 'components.dart';
 import 'node.dart';
@@ -115,6 +116,7 @@ class BloomNativeChart extends BloomNativeNode {
     ValueChanged<double?>? onSelectedYChanged,
     ValueChanged<BloomNativeAvailabilityIssue>? onUnavailable,
     double sectorInnerRadius = 0,
+    Map<String, Color> seriesColors = const {},
   }) : super(type: 'chart', props: {
           'accessibilityLabel': accessibilityLabel,
           'accessibilityHint': accessibilityHint,
@@ -128,6 +130,10 @@ class BloomNativeChart extends BloomNativeNode {
           'controlsSelection': controlsSelection || selectedX != null,
           'controlsYSelection': controlsSelection || selectedY != null,
           'sectorInnerRadius': sectorInnerRadius,
+          'seriesColors': [
+            for (final entry in seriesColors.entries)
+              {'series': entry.key, 'argb': entry.value.toARGB32()},
+          ],
           'data': data.map((datum) => datum.toMap()).toList(),
           'hasSelectionHandler':
               onSelectedXChanged != null || onSelectedYChanged != null,

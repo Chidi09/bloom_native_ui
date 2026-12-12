@@ -213,4 +213,33 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('chart series colors encode in order as ARGB values', () {
+    final chart = BloomNativeChart(
+      accessibilityLabel: 'Glow',
+      seriesColors: const {
+        'Fill': Color(0x4D7FE3C4),
+        'Line': Color(0xFF7FE3C4),
+      },
+      data: [
+        BloomNativeChartDatum(
+            mark: BloomNativeChartMarkKind.area, x: 0, y: 1, series: 'Fill'),
+        BloomNativeChartDatum(
+            mark: BloomNativeChartMarkKind.line, x: 0, y: 1, series: 'Line'),
+      ],
+    );
+    expect(chart.props['seriesColors'], [
+      {'series': 'Fill', 'argb': 0x4D7FE3C4},
+      {'series': 'Line', 'argb': 0xFF7FE3C4},
+    ]);
+    expect(
+      const StandardMessageCodec().decodeMessage(
+          const StandardMessageCodec().encodeMessage(chart.toMap())),
+      isA<Map>(),
+    );
+    expect(
+        BloomNativeChart(accessibilityLabel: 'Empty', data: const [])
+            .props['seriesColors'],
+        isEmpty);
+  });
 }
