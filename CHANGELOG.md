@@ -12,6 +12,28 @@
   with `BloomNativeAnimation` on iOS and Android.
 - Add `BloomNativeChart(seriesColors:)`.
 - Document Android host requirements: `compileSdk` 37 and AGP 9.1.1+.
+- Android: add a flat One UI-style capsule tab bar as the default on compact
+  screens (`BloomNativeTabs(androidTabBarStyle:)`). It shows icons above labels,
+  a soft pill behind the selected tab, and search as a round button beside it.
+  The Material 3 floating toolbar stays available as `floatingToolbar`.
+- Android: map SF Symbol names to Google's Material Symbols (Rounded), shipped
+  as vector drawables with outline and filled variants. Most symbols used to
+  render blank or as a generic icon.
+- Android: `.safeArea()` now lets backgrounds run under a clear top app bar,
+  matching SwiftUI's `ignoresSafeArea`. The bar turns solid once you scroll.
+- Android fixes:
+  - Search no longer crashes inside a FlutterActivity. The host now provides a
+    back dispatcher, wired to the platform back gesture on Android 13+.
+  - The search field no longer drops typed characters to stale Dart echoes.
+  - Siblings that expand to full width share a row instead of the first one
+    taking all of it.
+  - Scroll views keep their column spacing and scroll clear of the floating
+    tab bar and accessory.
+  - Charts draw each series with its own mark, honor `seriesColors`, report
+    numeric x selections, and expose their accessibility label.
+  - Clear glass is now see-through, tints mix by their own alpha, and the
+    glass border follows circle and capsule shapes.
+  - A non-opaque `.blur()` spills past its bounds instead of showing a hard box.
 
 ## 0.1.0 - 2026-10-23
 
