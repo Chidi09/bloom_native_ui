@@ -47,8 +47,13 @@ Expressive, Adaptive navigation, and Jetpack Glance details.
 ```yaml
 dependencies:
   bloom_native_ui:
-    path: ../bloom/packages/bloom_native_ui
+    git: https://github.com/Chidi09/bloom_native_ui.git
 ```
+
+Android hosts must compile against API 37 (`compileSdk = 37` in
+`android/app/build.gradle.kts`), which needs Android Gradle plugin 9.1.1 or
+newer. The current Flutter template pins AGP 9.1.0 and `flutter.compileSdkVersion`
+(36), so update both in a new app.
 
 ## Usage
 

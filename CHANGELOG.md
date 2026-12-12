@@ -1,3 +1,18 @@
+## Unreleased
+
+- iOS now compiles with Xcode 26.6 (iOS 26.5 SDK): fix the ImagePlayground
+  sheet overloads, iOS 15-safe toolbar builders and the non-optional WebPage title.
+- Use Apple's iOS 27 `toolbarMinimizationBehavior(_:for: .navigationBar)`, gated
+  on Swift 6.4 (Xcode 27). Add `BloomNativeToolbarMinimizeBehavior.onScrollUp`.
+- Read `appearsActive` on iOS 18+, where Apple made it available. It was
+  previously gated on iOS 27.
+- Add `onTap` and `clipShape` on iOS. They were Android-only.
+- Honor `BloomNativeStack(alignment:)` on iOS.
+- Add native motion modifiers `offset`, `scale`, `rotation`, `blur` and `fade`
+  with `BloomNativeAnimation` on iOS and Android.
+- Add `BloomNativeChart(seriesColors:)`.
+- Document Android host requirements: `compileSdk` 37 and AGP 9.1.1+.
+
 ## 0.1.0 - 2026-10-23
 
 - Add native button border shapes (`ButtonBorderShape`, iOS 17+) and iOS 26

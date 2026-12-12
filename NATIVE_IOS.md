@@ -231,6 +231,55 @@ On iOS 26, native glass can refract Flutter content behind the host. On iOS 15â€
 the package uses system materials and available control styles. Shared glass
 morphing requires iOS 26 and a shared native host.
 
+## Motion and animation
+
+Transforms animate natively: SwiftUI animates each change, so Dart sends only
+the new target value, not frames.
+
+```dart
+BloomNativeText('Breathe')
+    .frame(width: 240, height: 240)
+    .glass(shape: BloomNativeGlassShape.circle,
+        material: BloomNativeGlassMaterial.clear)
+    // Grows over 4 s whenever `inhaling` flips.
+    .scale(inhaling ? 1 : .62,
+        animation: const BloomNativeAnimation.easeInOut(duration: 4));
+
+// An endless drift: flip `alive` once after the view appears.
+glow.blur(24).offset(
+  x: alive ? 60 : -70,
+  animation: const BloomNativeAnimation.easeInOut(duration: 7).repeatForever(),
+);
+```
+
+| Modifier | SwiftUI | Compose |
+| --- | --- | --- |
+| `.offset(x:, y:)` | `offset(x:y:)` | `graphicsLayer` translation |
+| `.scale(value, y:, anchorX:, anchorY:)` | `scaleEffect(x:y:anchor:)` | `graphicsLayer` scale |
+| `.rotation(degrees)` | `rotationEffect(_:anchor:)` | `graphicsLayer` rotationZ |
+| `.blur(radius)` | `blur(radius:opaque:)` | `Modifier.blur` (Android 12+) |
+| `.fade(value, animation:)` | `opacity` | `graphicsLayer` alpha |
+
+`BloomNativeAnimation` offers `linear`, `easeIn`, `easeOut`, `easeInOut`,
+`spring`, `bouncy` and `smooth`, with `delayed`, `speedMultiplier`, `repeated`
+and `repeatForever`. Each modifier animates only its own value. Endless
+animations last for the lifespan of the native view and are switched off with
+Reduce Motion.
+
+Liquid Glass blurs the content behind it and reflects surrounding color, so
+moving color behind a clear glass shape is what makes it read as liquid.
+
+`.onTap()` wraps content in a native button with a press-scale and a light
+haptic. `.clipShape()` supports every `BloomNativeClipShape`; on iOS the organic
+Material shapes (clover, cookie, burst, sunny, ghostish, slanted) are SwiftUI
+paths that approximate Android's `MaterialShapes`. `BloomNativeStack(alignment:)`
+accepts `topLeading`, `top`, `topTrailing`, `leading`, `trailing`,
+`bottomLeading`, `bottom` and `bottomTrailing` (or the Compose `Start`/`End`
+names).
+
+`BloomNativeChart(seriesColors: {'Series': color})` maps series to colors with
+`chartForegroundStyleScale`. Without it, Swift Charts uses the system palette.
+
 ## Sheets, popovers and alerts
 
 ```dart
