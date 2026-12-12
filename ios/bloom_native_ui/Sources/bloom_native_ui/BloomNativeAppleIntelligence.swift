@@ -46,19 +46,32 @@ private struct BloomImagePlaygroundHost: View {
             let concepts = (node.props["concepts"] as? [String] ?? []).map {
                 ImagePlaygroundConcept.text($0)
             }
-            let sourceImageURL = (node.props["sourceImage"] as? String).flatMap(URL.init(string:))
-            content.imagePlaygroundSheet(
-                isPresented: isPresentedBinding,
-                concepts: concepts,
-                sourceImageURL: sourceImageURL,
-                onCompletion: { url in
-                    node.emit(model, "created", url.absoluteString)
-                    node.emit(model, "dismiss")
-                },
-                onCancellation: {
-                    node.emit(model, "dismiss")
-                }
-            )
+            let onCompletion: (URL) -> Void = { url in
+                node.emit(model, "created", url.absoluteString)
+                node.emit(model, "dismiss")
+            }
+            let onCancellation: () -> Void = { node.emit(model, "dismiss") }
+            // The SDK's URL overload takes a non-optional URL; without a source
+            // image, use the overload with an optional SwiftUI Image instead.
+            if let sourceImageURL = (node.props["sourceImage"] as? String)
+                .flatMap(URL.init(string:))
+            {
+                content.imagePlaygroundSheet(
+                    isPresented: isPresentedBinding,
+                    concepts: concepts,
+                    sourceImageURL: sourceImageURL,
+                    onCompletion: onCompletion,
+                    onCancellation: onCancellation
+                )
+            } else {
+                content.imagePlaygroundSheet(
+                    isPresented: isPresentedBinding,
+                    concepts: concepts,
+                    sourceImage: nil,
+                    onCompletion: onCompletion,
+                    onCancellation: onCancellation
+                )
+            }
         }
     #endif
 

@@ -284,6 +284,20 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
         var result = AnyView(content)
         for item in node.children {
             if item.type == "toolbarGroup" {
+                // Branch here rather than inside the ToolbarContentBuilder:
+                // builder if/else needs iOS 16, and the package targets iOS 15.
+                #if compiler(>=6.2)
+                    if #available(iOS 26.0, *),
+                        let visibility = sharedBackgroundVisibility(item)
+                    {
+                        result = AnyView(
+                            result.toolbar {
+                                toolbarGroupItem(for: item)
+                                    .sharedBackgroundVisibility(visibility)
+                            })
+                        continue
+                    }
+                #endif
                 result = AnyView(
                     result.toolbar {
                         toolbarGroupItem(for: item)
@@ -304,7 +318,7 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
 
     @ToolbarContentBuilder
     private func toolbarGroupItem(for item: BloomTreeNode) -> some ToolbarContent {
-        let base = ToolbarItemGroup(placement: placement(item.string("placement"))) {
+        ToolbarItemGroup(placement: placement(item.string("placement"))) {
             ForEach(item.children) { child in
                 if child.type == "toolbarSpacer" {
                     Spacer(minLength: child.string("sizing") == "fixed" ? 0 : nil)
@@ -317,19 +331,14 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
                 }
             }
         }
-        #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                switch item.string("sharedBackgroundVisibility") {
-                case "hidden": base.sharedBackgroundVisibility(.hidden)
-                case "visible": base.sharedBackgroundVisibility(.visible)
-                default: base
-                }
-            } else {
-                base
-            }
-        #else
-            base
-        #endif
+    }
+
+    private func sharedBackgroundVisibility(_ item: BloomTreeNode) -> Visibility? {
+        switch item.string("sharedBackgroundVisibility") {
+        case "hidden": return .hidden
+        case "visible": return .visible
+        default: return nil
+        }
     }
 
     private func placement(_ name: String) -> ToolbarItemPlacement {
@@ -337,7 +346,7 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
         case "leading", "navigationBarLeading", "topBarLeading": return .navigationBarLeading
         case "trailing", "navigationBarTrailing", "topBarTrailing": return .navigationBarTrailing
         case "pinnedTrailing":
-            #if compiler(>=6.3)
+            #if compiler(>=6.4)  // iOS 27 SDK; Swift 6.3 still ships the iOS 26 SDK
                 if #available(iOS 27.0, *) { return .topBarPinnedTrailing }
             #endif
             return .navigationBarTrailing
@@ -352,7 +361,7 @@ private struct BloomTreeToolbarMinimizeModifier: ViewModifier {
     let behavior: String
 
     @ViewBuilder func body(content: Content) -> some View {
-        #if compiler(>=6.3)
+        #if compiler(>=6.4)  // iOS 27 SDK; Swift 6.3 still ships the iOS 26 SDK
             if #available(iOS 27.0, *), behavior == "onScrollDown" {
                 content.toolbarMinimizeBehavior(.onScrollDown)
             } else if #available(iOS 27.0, *), behavior == "never" {

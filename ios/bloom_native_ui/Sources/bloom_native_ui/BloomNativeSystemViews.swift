@@ -111,7 +111,7 @@ private struct BloomSystemWebViewHost: View {
                     findPresented = value
                 }
                 .onChange(of: page.title) { _, newTitle in
-                    if let newTitle, !newTitle.isEmpty {
+                    if !newTitle.isEmpty {
                         node.emit(model, "title", newTitle)
                     }
                 }

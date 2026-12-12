@@ -15,3 +15,6 @@ local.properties
 android/.gradle/
 android/build/
 site/
+
+# SwiftPM build output
+ios/bloom_native_ui/.build/
