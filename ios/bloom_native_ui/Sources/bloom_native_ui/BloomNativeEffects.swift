@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 func bloomEffectView(node: BloomTreeNode, model: BloomPropsModel, namespace: Namespace.ID?)
     -> AnyView?
@@ -7,7 +8,7 @@ func bloomEffectView(node: BloomTreeNode, model: BloomPropsModel, namespace: Nam
         [
             "backgroundExtension", "scrollEdge", "safeAreaBar", "transitionSource", "zoomTransition",
             "colorScheme", "locale", "direction", "safeArea", "clip", "drag", "drop",
-            "windowActivity",
+            "windowActivity", "tap",
         ]
         .contains(where: { node.type == "effect." + $0 })
     else { return nil }
@@ -108,6 +109,8 @@ private struct BloomNativeEffect: View {
                 RoundedRectangle(cornerRadius: max(0, node.number("cornerRadius", 16))))
         case "effect.windowActivity":
             BloomWindowActivityEffect(node: node, model: model, content: content)
+        case "effect.tap":
+            BloomTapEffect(node: node, model: model, content: content)
         default: content
         }
     }
@@ -229,4 +232,34 @@ private struct BloomWindowActivityEffect: View {
             }
         }
     #endif
+}
+
+/// iOS side of Dart's `onTap`: a plain button around the content with a
+/// press-scale and an optional light haptic, matching the Android effect.
+private struct BloomTapEffect: View {
+    let node: BloomTreeNode
+    let model: BloomPropsModel
+    let content: AnyView
+
+    var body: some View {
+        Button {
+            if node.bool("haptics", true) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            node.emit(model, "tap")
+        } label: {
+            content.contentShape(Rectangle())
+        }
+        .buttonStyle(BloomPressScaleButtonStyle())
+    }
+}
+
+private struct BloomPressScaleButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
 }
