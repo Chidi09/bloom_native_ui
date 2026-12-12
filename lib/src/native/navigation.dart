@@ -53,7 +53,13 @@ enum BloomNativeToolbarPlacement {
   bottomBar,
 }
 
-enum BloomNativeToolbarMinimizeBehavior { automatic, never, onScrollDown }
+/// iOS 27 `toolbarMinimizationBehavior(_:for: .navigationBar)`; ignored earlier.
+enum BloomNativeToolbarMinimizeBehavior {
+  automatic,
+  never,
+  onScrollDown,
+  onScrollUp,
+}
 
 enum BloomNativeToolbarSpacerSizing { flexible, fixed }
 

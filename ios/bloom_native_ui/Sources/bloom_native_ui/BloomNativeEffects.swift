@@ -196,8 +196,9 @@ private struct BloomWindowActivityEffect: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        #if compiler(>=6.3)
-            if #available(iOS 27.0, *) {
+        // EnvironmentValues.appearsActive is iOS 18.0 (iOS 18 SDK / Swift 6.0).
+        #if compiler(>=6.0)
+            if #available(iOS 18.0, *) {
                 AppearsActiveReader(node: node, model: model, content: content)
             } else {
                 fallbackBody
@@ -215,8 +216,8 @@ private struct BloomWindowActivityEffect: View {
             }
     }
 
-    #if compiler(>=6.3)
-        @available(iOS 27.0, *)
+    #if compiler(>=6.0)
+        @available(iOS 18.0, *)
         private struct AppearsActiveReader: View {
             let node: BloomTreeNode
             let model: BloomPropsModel

@@ -360,12 +360,24 @@ private struct BloomTreeAvailableToolbarItems: ViewModifier {
 private struct BloomTreeToolbarMinimizeModifier: ViewModifier {
     let behavior: String
 
+    #if compiler(>=6.4)
+        @available(iOS 27.0, *)
+        private var minimization: ToolbarMinimizationBehavior? {
+            switch behavior {
+            case "never": return .never
+            case "onScrollDown": return .onScrollDown
+            case "onScrollUp": return .onScrollUp
+            default: return nil
+            }
+        }
+    #endif
+
     @ViewBuilder func body(content: Content) -> some View {
-        #if compiler(>=6.4)  // iOS 27 SDK; Swift 6.3 still ships the iOS 26 SDK
-            if #available(iOS 27.0, *), behavior == "onScrollDown" {
-                content.toolbarMinimizeBehavior(.onScrollDown)
-            } else if #available(iOS 27.0, *), behavior == "never" {
-                content.toolbarMinimizeBehavior(.never)
+        // toolbarMinimizationBehavior(_:for:) is iOS 27 (Xcode 27 / Swift 6.4).
+        // Apple documents .navigationBar as the only supported placement.
+        #if compiler(>=6.4)
+            if #available(iOS 27.0, *), let value = minimization {
+                content.toolbarMinimizationBehavior(value, for: .navigationBar)
             } else {
                 content
             }
