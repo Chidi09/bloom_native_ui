@@ -341,16 +341,18 @@ private struct BloomSystemMap: UIViewRepresentable {
 /// asset has started its connection and loaded whether it is playable, so a
 /// player made from it skips that round trip. No media bytes are cached on
 /// disk: AVFoundation has no shared cache for progressive HTTP video.
+@MainActor
 enum BloomVideoAssetPool {
     private static let limit = 8
     private static var assets: [(url: URL, asset: AVURLAsset)] = []
 
+    /// Warms at most the first 8 URLs; an evicted asset stops loading.
     static func preload(_ rawURLs: [String]) {
         let urls = rawURLs.compactMap { validatedURL($0, schemes: ["http", "https", "file"]) }
-        for url in urls where !assets.contains(where: { $0.url == url }) {
+        for url in urls.prefix(limit) where !assets.contains(where: { $0.url == url }) {
             let asset = AVURLAsset(url: url)
             assets.append((url, asset))
-            if assets.count > limit { assets.removeFirst() }
+            if assets.count > limit { assets.removeFirst().asset.cancelLoading() }
             Task { _ = try? await asset.load(.isPlayable) }
         }
     }
@@ -433,8 +435,9 @@ private struct BloomSystemVideo: UIViewControllerRepresentable {
                         code: "unsafe_url")
                     return
                 }
-                let player = BloomLoopPlayer(
-                    playerItem: AVPlayerItem(asset: BloomVideoAssetPool.take(url)))
+                // SwiftUI calls make/updateUIViewController on the main thread.
+                let asset = MainActor.assumeIsolated { BloomVideoAssetPool.take(url) }
+                let player = BloomLoopPlayer(playerItem: AVPlayerItem(asset: asset))
                 self.player = player
                 controller.player = player
                 player.endToken = NotificationCenter.default.addObserver(

@@ -43,7 +43,8 @@ public class BloomNativeUiPlugin: NSObject, FlutterPlugin {
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         if call.method == "preloadVideos" {
             let raw = (call.arguments as? [String: Any])?["urls"] as? [String] ?? []
-            BloomVideoAssetPool.preload(raw)
+            // Flutter calls plugin handlers on the main thread.
+            MainActor.assumeIsolated { BloomVideoAssetPool.preload(raw) }
             result(nil)
             return
         }

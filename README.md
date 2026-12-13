@@ -232,11 +232,13 @@ nodes between builds and builds a row again only when its item changes
 final _rows = BloomNativeRowCache<Message>(key: (m) => m.id);
 
 BloomNativeNode buildTree() => BloomNativeLazyVStack(
-      children: _rows.build(messages, (m) => BloomNativeLabel(m.text)),
+      children: _rows.build(messages, (m) => BloomNativeLabel(m.text, key: m.id)),
     );
 ```
 
-Use immutable items with value equality. Call `_rows.clear()` when a row
+Give each row node a `key`, as above: an unkeyed row is placed by index, so
+an insert or a reorder moves every row after it off the fast path. Use
+immutable items with value equality. Call `_rows.clear()` when a row
 depends on something outside its item, such as a theme or a selection held
 elsewhere.
 

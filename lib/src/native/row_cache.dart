@@ -7,13 +7,15 @@ import 'node.dart';
 /// the others. A row is built again when its item is no longer `==` to the
 /// item it was built from, or after [clear]. Use immutable items with value
 /// equality, and call [clear] when something outside the items that the rows
-/// show changes (a theme, a selection held elsewhere).
+/// show changes (a theme, a selection held elsewhere). Give each row node a
+/// `key` too: unkeyed rows are placed by index, so an insert or a reorder
+/// re-encodes every row after it.
 ///
 /// ```dart
 /// final _rows = BloomNativeRowCache<Message>(key: (m) => m.id);
 ///
 /// BloomNativeNode buildTree() => BloomNativeLazyVStack(
-///       children: _rows.build(messages, (m) => BloomNativeLabel(m.text)),
+///       children: _rows.build(messages, (m) => BloomNativeLabel(m.text, key: m.id)),
 ///     );
 /// ```
 final class BloomNativeRowCache<T> {

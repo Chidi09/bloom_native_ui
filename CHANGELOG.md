@@ -12,7 +12,8 @@
 - iOS: `BloomNativeUi.preloadVideos` now works. It keeps up to 8 assets that
   have opened their connection and loaded their playability, and a video
   player for the same URL starts from that asset. No bytes are cached on
-  disk; Android still fills its Media3 disk cache.
+  disk; Android still fills its Media3 disk cache. A call warms at most 8
+  URLs, and an asset pushed out of the pool stops loading.
 - Docs: the README explains why many small native controls inside a
   Flutter list are slower than hosting the screen as one `BloomNativeView`.
 - Android: the Media3 video cache no longer opens at app start; it opens on
