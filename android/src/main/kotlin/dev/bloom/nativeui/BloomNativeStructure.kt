@@ -4,7 +4,11 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.Layout
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -316,7 +320,7 @@ private fun BloomNavigationStackView(
     val isPushing = path.size >= previousDepth
     LaunchedEffect(path.size) { previousDepth = path.size }
 
-    PredictiveBackHandler(enabled = path.isNotEmpty() && LocalBloomTabActive.current) { events ->
+    PredictiveBackHandler(enabled = path.isNotEmpty() && LocalBloomTabActive.current.value) { events ->
         try {
             events.collect { backEvent ->
                 backProgress = backEvent.progress
@@ -394,7 +398,7 @@ private fun BloomNavigationLinkView(
     val view = LocalView.current
     var backProgress by remember { mutableFloatStateOf(0f) }
 
-    PredictiveBackHandler(enabled = pushed && LocalBloomTabActive.current) { events ->
+    PredictiveBackHandler(enabled = pushed && LocalBloomTabActive.current.value) { events ->
         try {
             events.collect { backProgress = it.progress }
             backProgress = 0f
@@ -836,10 +840,12 @@ private fun BloomAlertHost(
 }
 
 /**
- * False inside a tab body that is composed but hidden. Back handlers and media
- * check it so a hidden tab never takes Back or keeps playing.
+ * Whether the enclosing tab body is showing. Hidden tabs stay composed, so
+ * back handlers and media read it to stand down. A state object rather than a
+ * plain value, so a tab switch recomposes only the code that reads it.
  */
-internal val LocalBloomTabActive = compositionLocalOf { true }
+internal val LocalBloomTabActive = staticCompositionLocalOf<State<Boolean>> { BloomAlwaysActive }
+private val BloomAlwaysActive: State<Boolean> = mutableStateOf(true)
 
 /**
  * Tab bodies that stay composed once visited, like UIKit's tab controller:
@@ -862,21 +868,25 @@ private fun BloomRetainedTabBodies(
     visited.retainAll(liveTabIds.toSet())
     visited.add(activeTabId)
     val ids = visited.toList()
-    val activeIndex = ids.indexOf(activeTabId)
+
+    // Read through state, in layout and draw, so switching tabs relayouts and
+    // redraws without recomposing the tab bodies.
+    val activeId = rememberUpdatedState(activeTabId)
+    val reduceMotionState = rememberUpdatedState(reduceMotion)
 
     // The fade starts in an effect, which runs after the switch may already
     // have drawn a frame. Until the effect has taken the new tab, its layer
     // reads 0 so that frame is blank rather than a flash at full opacity.
     val fade = remember { Animatable(1f) }
-    var shownTabId by remember { mutableStateOf(activeTabId) }
+    val shownTabId = remember { mutableStateOf(activeTabId) }
     LaunchedEffect(activeTabId) {
-        if (shownTabId == activeTabId) return@LaunchedEffect
+        if (shownTabId.value == activeTabId) return@LaunchedEffect
         if (reduceMotion) {
             fade.snapTo(1f)
-            shownTabId = activeTabId
+            shownTabId.value = activeTabId
         } else {
             fade.snapTo(0f)
-            shownTabId = activeTabId
+            shownTabId.value = activeTabId
             fade.animateTo(1f, tween(140))
         }
     }
@@ -885,37 +895,56 @@ private fun BloomRetainedTabBodies(
         content = {
             for (id in ids) {
                 key(id) {
-                    val active = id == activeTabId
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                alpha = when {
-                                    !active -> 0f
-                                    reduceMotion -> 1f
-                                    shownTabId != id -> 0f
-                                    else -> fade.value
-                                }
-                            }
-                            .then(if (active) Modifier else Modifier.clearAndSetSemantics { }),
-                    ) {
-                        val tabNode = store.nodeState(id)?.value
-                        if (tabNode != null) {
-                            // Hidden tabs stay composed: back handlers and
-                            // media inside them read this to stand down.
-                            CompositionLocalProvider(LocalBloomTabActive provides active) {
-                                tabStates.SaveableStateProvider(id) {
-                                    BloomTreeSlot(tabNode, "content", store)
-                                }
-                            }
-                        }
-                    }
+                    val active = remember(id) { derivedStateOf { activeId.value == id } }
+                    BloomRetainedTab(
+                        id = id,
+                        active = active,
+                        shownTabId = shownTabId,
+                        reduceMotion = reduceMotionState,
+                        fade = fade,
+                        tabStates = tabStates,
+                        store = store,
+                    )
                 }
             }
         },
     ) { measurables, constraints ->
-        val placeable = measurables.getOrNull(activeIndex)?.measure(constraints)
+        val placeable = measurables.getOrNull(ids.indexOf(activeId.value))?.measure(constraints)
         layout(placeable?.width ?: 0, placeable?.height ?: 0) {
             placeable?.place(0, 0)
+        }
+    }
+}
+
+@Composable
+private fun BloomRetainedTab(
+    id: String,
+    active: State<Boolean>,
+    shownTabId: State<String>,
+    reduceMotion: State<Boolean>,
+    fade: Animatable<Float, AnimationVector1D>,
+    tabStates: SaveableStateHolder,
+    store: BloomTreeStore,
+) {
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                alpha = when {
+                    !active.value -> 0f
+                    reduceMotion.value -> 1f
+                    shownTabId.value != id -> 0f
+                    else -> fade.value
+                }
+            }
+            .then(if (active.value) Modifier else Modifier.clearAndSetSemantics { }),
+    ) {
+        val tabNode = store.nodeState(id)?.value
+        if (tabNode != null) {
+            CompositionLocalProvider(LocalBloomTabActive provides active) {
+                tabStates.SaveableStateProvider(id) {
+                    BloomTreeSlot(tabNode, "content", store)
+                }
+            }
         }
     }
 }

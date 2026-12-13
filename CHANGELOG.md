@@ -21,6 +21,13 @@
   (`LocalBloomTabActive`).
 - Android: the incoming tab starts its fade from transparent instead of
   drawing one frame at full opacity first.
+- Android: a tab switch no longer recomposes the tab bodies (activity is read
+  through state in layout and draw), and the capsule tab bar draws its
+  selection highlight in the draw phase instead of recomposing every item on
+  each animation frame.
+- Android: parsed symbol vectors are cached per resource. Tabs flipping
+  between outline and filled icons no longer re-parse vector XML on every
+  switch.
 - iOS: tab customizations are decoded once per key instead of on every
   TabView update; tab change detection uses `childIds`.
 - Dart: `BloomNativeUi.initialize()` skips Flutter glass shader preloading on

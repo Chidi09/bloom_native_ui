@@ -1,5 +1,7 @@
 package dev.bloom.nativeui
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -93,7 +95,9 @@ private fun RowScope.BloomCapsuleTabItem(
 ) {
     val reduceMotion = LocalBloomReduceMotion.current
     val scheme = MaterialTheme.colorScheme
-    val pill by animateColorAsState(
+    // Read in the draw phase: the 180 ms highlight animation then redraws the
+    // item instead of recomposing every tab on each frame.
+    val pill = animateColorAsState(
         targetValue = if (selected) scheme.onSurface.copy(alpha = 0.12f) else scheme.onSurface.copy(alpha = 0f),
         animationSpec = if (reduceMotion) snap() else tween(180),
         label = "capsulePill",
@@ -109,7 +113,9 @@ private fun RowScope.BloomCapsuleTabItem(
             .fillMaxHeight()
             .defaultMinSize(minWidth = 76.dp)
             .bloomPressScale(interactionSource = interaction)
-            .background(pill, CapsuleShape)
+            .drawBehind {
+                drawRoundRect(color = pill.value, cornerRadius = CornerRadius(size.height / 2f))
+            }
             .selectable(
                 selected = selected,
                 onClick = onClick,

@@ -1,6 +1,7 @@
 package dev.bloom.nativeui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 
@@ -185,5 +186,13 @@ internal object BloomSymbols {
 internal fun bloomIcon(name: String?, filled: Boolean = false): ImageVector? {
     val ids = BloomSymbols.resolve(name) ?: return BloomIconMapper.resolve(name)
     val useFill = filled || name!!.endsWith(".fill")
-    return ImageVector.vectorResource(if (useFill) ids.second else ids.first)
+    val resId = if (useFill) ids.second else ids.first
+    val resources = LocalContext.current.resources
+    // The composable vectorResource remembers one icon per call site, so a
+    // tab flipping between its outline and filled icon parsed XML on every
+    // switch. The symbols use fixed colors and are tinted at draw time, so
+    // one parsed vector per resource serves every theme.
+    return BloomVectorCache.getOrPut(resId) { ImageVector.vectorResource(null, resources, resId) }
 }
+
+private val BloomVectorCache = java.util.concurrent.ConcurrentHashMap<Int, ImageVector>()

@@ -173,7 +173,7 @@ private fun BloomAndroidVideoView(
         BloomVideoEngine.acquirePlayer(context)
     }
 
-    val tabActive = LocalBloomTabActive.current
+    val tabActive = LocalBloomTabActive.current.value
     val currentTabActive by rememberUpdatedState(tabActive)
     LaunchedEffect(player, url, loop, autoplay) {
         player.setMediaItem(MediaItem.fromUri(url))
