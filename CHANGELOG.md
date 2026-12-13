@@ -15,6 +15,12 @@
   that are disposed or shown while the tab bar is hidden.
 - Android: the stepper's decrement button shows a minus symbol instead of a
   cross.
+- Android: tabs that stay composed while hidden no longer take the Back
+  button from navigation stacks or links inside them, and a video in a hidden
+  tab pauses, resuming on return only if it was playing
+  (`LocalBloomTabActive`).
+- Android: the incoming tab starts its fade from transparent instead of
+  drawing one frame at full opacity first.
 - iOS: tab customizations are decoded once per key instead of on every
   TabView update; tab change detection uses `childIds`.
 - Dart: `BloomNativeUi.initialize()` skips Flutter glass shader preloading on

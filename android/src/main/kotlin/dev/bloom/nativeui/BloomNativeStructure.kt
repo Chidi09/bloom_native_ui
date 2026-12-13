@@ -4,6 +4,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.Layout
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -315,7 +316,7 @@ private fun BloomNavigationStackView(
     val isPushing = path.size >= previousDepth
     LaunchedEffect(path.size) { previousDepth = path.size }
 
-    PredictiveBackHandler(enabled = path.isNotEmpty()) { events ->
+    PredictiveBackHandler(enabled = path.isNotEmpty() && LocalBloomTabActive.current) { events ->
         try {
             events.collect { backEvent ->
                 backProgress = backEvent.progress
@@ -393,7 +394,7 @@ private fun BloomNavigationLinkView(
     val view = LocalView.current
     var backProgress by remember { mutableFloatStateOf(0f) }
 
-    PredictiveBackHandler(enabled = pushed) { events ->
+    PredictiveBackHandler(enabled = pushed && LocalBloomTabActive.current) { events ->
         try {
             events.collect { backProgress = it.progress }
             backProgress = 0f
@@ -835,6 +836,12 @@ private fun BloomAlertHost(
 }
 
 /**
+ * False inside a tab body that is composed but hidden. Back handlers and media
+ * check it so a hidden tab never takes Back or keeps playing.
+ */
+internal val LocalBloomTabActive = compositionLocalOf { true }
+
+/**
  * Tab bodies that stay composed once visited, like UIKit's tab controller:
  * returning to a tab reuses its composition instead of rebuilding it. Only
  * the active tab is measured and placed, so hidden tabs neither draw nor take
@@ -857,15 +864,19 @@ private fun BloomRetainedTabBodies(
     val ids = visited.toList()
     val activeIndex = ids.indexOf(activeTabId)
 
+    // The fade starts in an effect, which runs after the switch may already
+    // have drawn a frame. Until the effect has taken the new tab, its layer
+    // reads 0 so that frame is blank rather than a flash at full opacity.
     val fade = remember { Animatable(1f) }
     var shownTabId by remember { mutableStateOf(activeTabId) }
     LaunchedEffect(activeTabId) {
         if (shownTabId == activeTabId) return@LaunchedEffect
-        shownTabId = activeTabId
         if (reduceMotion) {
             fade.snapTo(1f)
+            shownTabId = activeTabId
         } else {
             fade.snapTo(0f)
+            shownTabId = activeTabId
             fade.animateTo(1f, tween(140))
         }
     }
@@ -876,16 +887,25 @@ private fun BloomRetainedTabBodies(
                 key(id) {
                     val active = id == activeTabId
                     Box(
-                        modifier = if (active) {
-                            Modifier.graphicsLayer { alpha = fade.value }
-                        } else {
-                            Modifier.clearAndSetSemantics { }
-                        },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = when {
+                                    !active -> 0f
+                                    reduceMotion -> 1f
+                                    shownTabId != id -> 0f
+                                    else -> fade.value
+                                }
+                            }
+                            .then(if (active) Modifier else Modifier.clearAndSetSemantics { }),
                     ) {
                         val tabNode = store.nodeState(id)?.value
                         if (tabNode != null) {
-                            tabStates.SaveableStateProvider(id) {
-                                BloomTreeSlot(tabNode, "content", store)
+                            // Hidden tabs stay composed: back handlers and
+                            // media inside them read this to stand down.
+                            CompositionLocalProvider(LocalBloomTabActive provides active) {
+                                tabStates.SaveableStateProvider(id) {
+                                    BloomTreeSlot(tabNode, "content", store)
+                                }
                             }
                         }
                     }

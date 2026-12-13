@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -172,11 +173,25 @@ private fun BloomAndroidVideoView(
         BloomVideoEngine.acquirePlayer(context)
     }
 
+    val tabActive = LocalBloomTabActive.current
+    val currentTabActive by rememberUpdatedState(tabActive)
     LaunchedEffect(player, url, loop, autoplay) {
         player.setMediaItem(MediaItem.fromUri(url))
         player.repeatMode = if (loop) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
-        player.playWhenReady = autoplay
+        player.playWhenReady = autoplay && currentTabActive
         player.prepare()
+    }
+    // A video in a hidden tab pauses, and resumes on return only if it was
+    // playing when the tab was hidden.
+    val resumeOnShow = remember { booleanArrayOf(false) }
+    LaunchedEffect(player, tabActive) {
+        if (!tabActive) {
+            resumeOnShow[0] = player.playWhenReady
+            player.playWhenReady = false
+        } else if (resumeOnShow[0]) {
+            resumeOnShow[0] = false
+            player.playWhenReady = true
+        }
     }
 
     DisposableEffect(player) {
