@@ -8,7 +8,8 @@
 - Android: the decoded image cache halves on `TRIM_MEMORY_UI_HIDDEN` and
   empties on `TRIM_MEMORY_BACKGROUND`.
 - Android: tabs keep their saveable state (scroll and lazy list positions)
-  across switches; removed tabs drop it.
+  across switches, including while the tab bar is hidden; removed tabs drop
+  it.
 - iOS: tab customizations are decoded once per key instead of on every
   TabView update; tab change detection uses `childIds`.
 - Dart: `BloomNativeUi.initialize()` skips Flutter glass shader preloading on

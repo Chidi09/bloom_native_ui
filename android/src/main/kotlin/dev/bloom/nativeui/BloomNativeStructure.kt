@@ -465,16 +465,10 @@ private fun BloomAdaptiveTabsView(
         WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
     )
 
-    if (hideBar) {
-        Box(modifier = modifier.fillMaxSize()) {
-            if (activeTab != null) BloomTreeSlot(activeTab, "content", store)
-        }
-        return
-    }
-
     // Each tab's saveable state (scroll positions, lazy list state, text kept
     // with rememberSaveable) survives switching away and back. Tabs that leave
-    // the tree drop their saved state.
+    // the tree drop their saved state. Declared before the hidden-bar branch so
+    // hiding the bar keeps it.
     val tabStates = rememberSaveableStateHolder()
     val liveTabIds = flatTabs.map { it.id }
     val seenTabIds = remember { mutableSetOf<String>() }
@@ -483,6 +477,17 @@ private fun BloomAdaptiveTabsView(
         gone.forEach(tabStates::removeState)
         seenTabIds.clear()
         seenTabIds.addAll(liveTabIds)
+    }
+
+    if (hideBar) {
+        Box(modifier = modifier.fillMaxSize()) {
+            if (activeTab != null) {
+                tabStates.SaveableStateProvider(activeTab.id) {
+                    BloomTreeSlot(activeTab, "content", store)
+                }
+            }
+        }
+        return
     }
 
     val selectTab: (String) -> Unit = { tabId ->
