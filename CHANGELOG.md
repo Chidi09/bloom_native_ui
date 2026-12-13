@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Each native view now owns its encoding cache and a persistent event handler
+  table, so a reused subtree is never visited (2,000 reused rows: 1.5 ms to
+  0.4 ms per update). Nodes no longer copy empty props, children, slots or
+  events. New `tool/bench_tree.dart` benchmark.
+
 - Dart tree encoding is memoized by node identity, and the tree differ now walks
   both trees together and skips identical subtrees. Reusing unchanged row nodes
   cuts a 2,000-row update from about 26 ms to about 1.5 ms; fully rebuilt trees

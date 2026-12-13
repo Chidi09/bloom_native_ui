@@ -44,6 +44,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
   final _events = NativeEventState();
   final _systemUiLeases = <String, Object>{};
   final _differ = BloomNativeTreeDiffer();
+  final _encoder = BloomNativeTreeEncoder();
 
   void _handleSystemUi(Object? payload) {
     if (payload is! Map ||
@@ -82,6 +83,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
     if (!BloomNativeUi.isNativeSupported) {
       _events.clear();
       _differ.reset();
+      _encoder.reset();
       for (final lease in _systemUiLeases.values) {
         NativeSystemUiLeases.release(lease);
       }
@@ -90,15 +92,19 @@ class _BloomNativeViewState extends State<BloomNativeView> {
           height: widget.height,
           child: widget.fallback ?? const SizedBox.shrink());
     }
-    final tree = BloomNativeTree(widget.child);
+    final tree = _encoder.encode(widget.child);
     _events.prune(tree);
     return SizedBox(
         height: widget.height,
         child: NativeViewHost(
           viewType: 'dev.bloom.native_ui/native_tree',
           claimGestures: widget.gestureMode == BloomNativeGestureMode.exclusive,
-          patchBuilder: (previous, next) =>
-              _differ.diff(previous, next)?.toMap(),
+          patchBuilder: (previous, next) {
+            final diff = _differ.diff(previous, next);
+            if (diff == null) return null;
+            _encoder.forget(diff.removed);
+            return diff.toMap();
+          },
           props: {
             'root': tree.root,
             'acknowledged': _events.snapshot,

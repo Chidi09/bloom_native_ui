@@ -1,4 +1,5 @@
 import 'package:bloom_native_ui/bloom_native_ui.dart';
+import 'package:bloom_native_ui/src/native/node.dart' show BloomNativeTreeEncoder;
 import 'package:bloom_native_ui/src/native/tree_diff.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,13 +140,14 @@ void main() {
         {'root': tree.root, 'layoutDirection': 'ltr'};
 
     test('a reused subtree keeps its encoding and dispatches its handlers', () {
+      final encoder = BloomNativeTreeEncoder();
       final taps = <String>[];
       final row = BloomNativeColumn(key: 'row', children: [
         BloomNativeButton(
             key: 'go', label: 'Go', onPressed: () => taps.add('go')),
       ]);
-      final first = BloomNativeTree(BloomNativeColumn(children: [row]));
-      final second = BloomNativeTree(BloomNativeColumn(children: [
+      final first = encoder.encode(BloomNativeColumn(children: [row]));
+      final second = encoder.encode(BloomNativeColumn(children: [
         BloomNativeText('Header', key: 'header'),
         row,
       ]));
@@ -165,10 +167,57 @@ void main() {
       expect(diff.removed, isEmpty);
     });
 
+    test('separate trees and encoders never share encodings', () {
+      final row = BloomNativeText('Row', key: 'row');
+      final a = BloomNativeTree(BloomNativeColumn(children: [row]));
+      final b =
+          BloomNativeTreeEncoder().encode(BloomNativeColumn(children: [row]));
+      final c =
+          BloomNativeTreeEncoder().encode(BloomNativeColumn(children: [row]));
+      final rows = [
+        for (final tree in [a, b, c]) (tree.root['children'] as List).single,
+      ];
+      expect(identical(rows[0], rows[1]), isFalse);
+      expect(identical(rows[1], rows[2]), isFalse);
+    });
+
+    test('a forgotten node is encoded and registered again when it returns',
+        () {
+      final encoder = BloomNativeTreeEncoder();
+      var taps = 0;
+      final button =
+          BloomNativeButton(key: 'go', label: 'Go', onPressed: () => taps++);
+      final withButton = encoder.encode(BloomNativeColumn(children: [button]));
+      final without = encoder.encode(BloomNativeColumn(children: const []));
+      final diff =
+          BloomNativeTreeDiff.compute(props(withButton), props(without))!;
+      encoder.forget(diff.removed);
+      expect(without.containsId('root/k:go'), isFalse);
+
+      final back = encoder.encode(BloomNativeColumn(children: [button]));
+      expect(back.containsId('root/k:go'), isTrue);
+      expect(back.dispatch({'id': 'root/k:go', 'name': 'press'}), isTrue);
+      expect(taps, 1);
+    });
+
+    test('a node replaced at its path is not reused when it comes back', () {
+      final encoder = BloomNativeTreeEncoder();
+      final taps = <String>[];
+      BloomNativeNode button(String label) =>
+          BloomNativeButton(label: label, onPressed: () => taps.add(label));
+      final a = button('A');
+      encoder.encode(BloomNativeColumn(children: [a]));
+      encoder.encode(BloomNativeColumn(children: [button('B')]));
+      final again = encoder.encode(BloomNativeColumn(children: [a]));
+      again.dispatch({'id': 'root/i:0', 'name': 'press'});
+      expect(taps, ['A']);
+    });
+
     test('a node reused at a different path is encoded again', () {
+      final encoder = BloomNativeTreeEncoder();
       final shared = BloomNativeText('Shared');
-      final first = BloomNativeTree(BloomNativeColumn(children: [shared]));
-      final second = BloomNativeTree(BloomNativeColumn(children: [
+      final first = encoder.encode(BloomNativeColumn(children: [shared]));
+      final second = encoder.encode(BloomNativeColumn(children: [
         BloomNativeText('Before'),
         shared,
       ]));

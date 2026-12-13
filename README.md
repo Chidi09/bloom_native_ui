@@ -206,13 +206,18 @@ _rows[i] = BloomNativeLazyVStack(key: item.id, children: [...]);
 return BloomNativeLazyVStack(children: List.of(_rows));
 ```
 
-Measured in `flutter test` on an Apple-silicon Mac, with one toggle changing
-per update in a feed of 3-node rows:
+Measured with `flutter test tool/bench_tree.dart` on an Apple-silicon Mac,
+with one toggle changing per update in a feed of 3-node rows:
 
 | Rows (nodes) | Rebuilt every time: build + diff | Reused rows: build + diff |
 | --- | --- | --- |
-| 500 (2,000) | 3.6 ms + 0.7 ms | 0.4 ms + 0.03 ms |
-| 2,000 (8,000) | 22 ms + 3.7 ms | 1.5 ms + 0.07 ms |
+| 500 (2,000) | 3.3 ms + 0.7 ms | 0.11 ms + 0.03 ms |
+| 2,000 (8,000) | 21 ms + 3.4 ms | 0.38 ms + 0.07 ms |
+| 10,000 (40,000) | 123 ms + 19 ms | 1.9 ms + 0.4 ms |
+
+The encoding cache and event handler table belong to each `BloomNativeView`.
+A reused subtree is not visited at all; handlers of removed nodes are dropped
+from the patch's removed list.
 
 Nodes are treated as immutable. Do not mutate a node's props, children or
 slots after building it.
