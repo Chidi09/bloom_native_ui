@@ -207,6 +207,19 @@ uses UIKit's feedback generators. Android uses `HapticFeedbackConstants`
 (`CONFIRM`, `REJECT`, `TOGGLE_ON`, `SEGMENT_TICK` and others, with fallbacks
 on older API levels) and honors the user's touch-feedback setting.
 
+**Device signals.** `await BloomNativeUi.deviceProfile()` reports total
+memory, Android's low-RAM flag and Low Power Mode or Battery Saver, so a
+plain Flutter page can skip expensive blurs and shaders when they would cost
+the most. Reduced motion and refresh rate are already available in Flutter
+(`MediaQuery.disableAnimationsOf`, `PlatformDispatcher.instance.displays`).
+Power state changes while the app runs; each call reads the current value.
+
+**Video preloading.** `BloomNativeVideo.preload(urls)` writes the leading
+bytes into Android's shared 100 MB Media3 disk cache. On iOS it keeps up to 8
+assets that have opened their connection and loaded their playability; no
+bytes are cached on disk, because AVFoundation has no shared cache for
+progressive HTTP video.
+
 **Tree updates.** Each `setState` rebuilds the Dart `BloomNativeNode` tree.
 Only the changed nodes cross the channel (`patchTree`). The rebuild and the
 diff walk run in Dart before that. Encoding is memoized by node identity: a

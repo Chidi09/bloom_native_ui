@@ -86,6 +86,20 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 }
                 result.success(null)
             }
+            "deviceProfile" -> {
+                val ctx = appContext
+                val activityManager = ctx?.getSystemService(android.app.ActivityManager::class.java)
+                val power = ctx?.getSystemService(android.os.PowerManager::class.java)
+                val memory = android.app.ActivityManager.MemoryInfo()
+                activityManager?.getMemoryInfo(memory)
+                result.success(
+                    mapOf(
+                        "totalMemoryBytes" to memory.totalMem,
+                        "lowRamDevice" to (activityManager?.isLowRamDevice ?: false),
+                        "lowPowerMode" to (power?.isPowerSaveMode ?: false),
+                    ),
+                )
+            }
             "haptic" -> {
                 val kind = call.argument<String>("kind").orEmpty()
                 val view = currentActivity?.window?.decorView

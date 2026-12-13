@@ -1,7 +1,7 @@
 /// Open-source native glass UI for Flutter and Bloom apps.
 library;
 
-export 'src/capabilities.dart' show BloomNativeUi, BloomNativeUiCapabilities;
+export 'src/capabilities.dart' show BloomNativeUi, BloomNativeUiCapabilities, BloomNativeDeviceProfile;
 export 'src/haptics.dart' show BloomHaptic, BloomNativeHaptics;
 export 'src/glass_panel.dart' show BloomGlassPanel;
 export 'src/glass_button.dart' show BloomGlassButton, BloomGlassButtonStyle;

@@ -41,6 +41,21 @@ public class BloomNativeUiPlugin: NSObject, FlutterPlugin {
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        if call.method == "preloadVideos" {
+            let raw = (call.arguments as? [String: Any])?["urls"] as? [String] ?? []
+            BloomVideoAssetPool.preload(raw)
+            result(nil)
+            return
+        }
+        if call.method == "deviceProfile" {
+            let info = ProcessInfo.processInfo
+            result([
+                "totalMemoryBytes": Int64(clamping: info.physicalMemory),
+                "lowRamDevice": false,
+                "lowPowerMode": info.isLowPowerModeEnabled,
+            ])
+            return
+        }
         if call.method == "haptic" {
             let kind = (call.arguments as? [String: Any])?["kind"] as? String ?? ""
             result(BloomHaptics.play(named: kind) ? nil : FlutterMethodNotImplemented)

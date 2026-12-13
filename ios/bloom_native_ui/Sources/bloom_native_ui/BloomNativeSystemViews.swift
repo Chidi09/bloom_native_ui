@@ -337,6 +337,33 @@ private struct BloomSystemMap: UIViewRepresentable {
     }
 }
 
+/// Recently preloaded video assets, used on the main thread only. A preloaded
+/// asset has started its connection and loaded whether it is playable, so a
+/// player made from it skips that round trip. No media bytes are cached on
+/// disk: AVFoundation has no shared cache for progressive HTTP video.
+enum BloomVideoAssetPool {
+    private static let limit = 8
+    private static var assets: [(url: URL, asset: AVURLAsset)] = []
+
+    static func preload(_ rawURLs: [String]) {
+        let urls = rawURLs.compactMap { validatedURL($0, schemes: ["http", "https", "file"]) }
+        for url in urls where !assets.contains(where: { $0.url == url }) {
+            let asset = AVURLAsset(url: url)
+            assets.append((url, asset))
+            if assets.count > limit { assets.removeFirst() }
+            Task { _ = try? await asset.load(.isPlayable) }
+        }
+    }
+
+    /// Hands out the preloaded asset for `url`, or a new one.
+    static func take(_ url: URL) -> AVURLAsset {
+        if let index = assets.firstIndex(where: { $0.url == url }) {
+            return assets.remove(at: index).asset
+        }
+        return AVURLAsset(url: url)
+    }
+}
+
 private final class BloomLoopPlayer: AVPlayer {
     var endToken: NSObjectProtocol?
     var timeObserverToken: Any?
@@ -406,7 +433,8 @@ private struct BloomSystemVideo: UIViewControllerRepresentable {
                         code: "unsafe_url")
                     return
                 }
-                let player = BloomLoopPlayer(url: url)
+                let player = BloomLoopPlayer(
+                    playerItem: AVPlayerItem(asset: BloomVideoAssetPool.take(url)))
                 self.player = player
                 controller.player = player
                 player.endToken = NotificationCenter.default.addObserver(

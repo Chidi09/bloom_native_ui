@@ -55,6 +55,61 @@ class BloomNativeUiCapabilities {
   );
 }
 
+/// Device signals that Flutter does not expose, read from the OS.
+///
+/// Flutter already reports reduced motion
+/// (`MediaQuery.disableAnimationsOf(context)`, which follows iOS Reduce Motion
+/// and Android's animator duration scale of 0) and display refresh rates
+/// (`PlatformDispatcher.instance.displays`); this adds memory and power state.
+///
+/// [lowPowerMode] changes while the app runs, so read a fresh profile with
+/// [BloomNativeUi.deviceProfile] when deciding, for example on app resume.
+///
+/// ```dart
+/// final device = await BloomNativeUi.deviceProfile();
+/// final heavyEffects = !device.lowPowerMode && !device.lowRamDevice;
+/// ```
+class BloomNativeDeviceProfile {
+  /// Creates a device profile.
+  const BloomNativeDeviceProfile({
+    required this.totalMemoryBytes,
+    required this.lowRamDevice,
+    required this.lowPowerMode,
+  });
+
+  /// Physical memory in bytes, or 0 when unknown. iOS reports
+  /// `ProcessInfo.physicalMemory`; Android reports `MemoryInfo.totalMem`,
+  /// the memory available to the kernel.
+  final int totalMemoryBytes;
+
+  /// Android's `ActivityManager.isLowRamDevice()`, set by the device maker on
+  /// low-memory devices. Always false on iOS.
+  final bool lowRamDevice;
+
+  /// iOS Low Power Mode, or Android Battery Saver
+  /// (`PowerManager.isPowerSaveMode()`).
+  final bool lowPowerMode;
+
+  /// Creates a profile from a platform channel map, tolerating bad values.
+  factory BloomNativeDeviceProfile.fromMap(Map<Object?, Object?>? map) {
+    final memory = map?['totalMemoryBytes'];
+    final lowRam = map?['lowRamDevice'];
+    final lowPower = map?['lowPowerMode'];
+    return BloomNativeDeviceProfile(
+      totalMemoryBytes: memory is int && memory > 0 ? memory : 0,
+      lowRamDevice: lowRam is bool ? lowRam : false,
+      lowPowerMode: lowPower is bool ? lowPower : false,
+    );
+  }
+
+  /// The profile returned when the native plugin is unavailable.
+  static const unknown = BloomNativeDeviceProfile(
+    totalMemoryBytes: 0,
+    lowRamDevice: false,
+    lowPowerMode: false,
+  );
+}
+
 /// Controls native view use and reports platform capabilities.
 abstract final class BloomNativeUi {
   static const MethodChannel _channel = MethodChannel('dev.bloom.native_ui');
@@ -87,11 +142,32 @@ abstract final class BloomNativeUi {
     }
   }
 
-  /// Pre-warms and caches the leading bytes of [urls] on the native video
-  /// engine so playback starts immediately when a [BloomNativeVideo] mounts.
+  /// Reads memory and power state from the OS. Not cached: each call reads
+  /// the current values.
+  static Future<BloomNativeDeviceProfile> deviceProfile() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.iOS &&
+            defaultTargetPlatform != TargetPlatform.android)) {
+      return BloomNativeDeviceProfile.unknown;
+    }
+    try {
+      final result =
+          await _channel.invokeMapMethod<Object?, Object?>('deviceProfile');
+      return BloomNativeDeviceProfile.fromMap(result);
+    } on MissingPluginException {
+      return BloomNativeDeviceProfile.unknown;
+    } on PlatformException {
+      return BloomNativeDeviceProfile.unknown;
+    }
+  }
+
+  /// Warms [urls] on the native video engine so playback starts sooner when a
+  /// [BloomNativeVideo] for the same URL mounts.
   ///
-  /// Android only for now: on iOS this call does nothing and playback streams
-  /// as usual.
+  /// On Android the leading bytes go into the shared 100 MB Media3 disk
+  /// cache. On iOS the last 8 URLs are kept as assets that have opened their
+  /// connection and loaded whether they are playable; no bytes are cached on
+  /// disk, and each preloaded asset serves one player.
   static Future<void> preloadVideos(List<Uri> urls) async {
     if (urls.isEmpty || kIsWeb) return;
     try {

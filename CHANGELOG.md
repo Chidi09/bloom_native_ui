@@ -7,8 +7,13 @@
 - Dart: `BloomNativeRowCache` keeps feed row nodes between builds and builds a
   row again only when its item changes, so reused rows skip encoding and
   diffing without manual caching.
-- Docs: `BloomNativeUi.preloadVideos` is documented as Android only; on iOS it
-  does nothing. The README explains why many small native controls inside a
+- Dart: `BloomNativeUi.deviceProfile()` reports total memory, Android's
+  low-RAM flag and Low Power Mode or Battery Saver, read fresh on each call.
+- iOS: `BloomNativeUi.preloadVideos` now works. It keeps up to 8 assets that
+  have opened their connection and loaded their playability, and a video
+  player for the same URL starts from that asset. No bytes are cached on
+  disk; Android still fills its Media3 disk cache.
+- Docs: the README explains why many small native controls inside a
   Flutter list are slower than hosting the screen as one `BloomNativeView`.
 - Android: the Media3 video cache no longer opens at app start; it opens on
   the player's loader thread when the first video loads.
