@@ -168,9 +168,19 @@ private class BloomPressScaleNode(
 ) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
     private val scale = Animatable(1f)
     private var collectJob: Job? = null
+    private var animationJob: Job? = null
 
     override fun onAttach() {
+        // A node detached mid-press (scrolled away in a lazy list) keeps its
+        // last value; start every attachment from rest.
+        coroutineScope.launch { scale.snapTo(1f) }
         collectPresses()
+    }
+
+    override fun onReset() {
+        // Reused for another item while attached.
+        animationJob?.cancel()
+        coroutineScope.launch { scale.snapTo(1f) }
     }
 
     fun update(source: MutableInteractionSource, pressed: Float) {
@@ -194,9 +204,10 @@ private class BloomPressScaleNode(
                 }
                 val reduceMotion = currentValueOf(LocalBloomReduceMotion)
                 val target = if (presses.isNotEmpty() && !reduceMotion) pressedScale else 1f
-                // A new animateTo cancels the running one, so the latest
-                // press state always wins.
-                launch { scale.animateTo(target, BloomMotion.pressScaleSpec(false)) }
+                animationJob?.cancel()
+                animationJob = launch {
+                    scale.animateTo(target, BloomMotion.pressScaleSpec(reduceMotion))
+                }
             }
         }
     }
@@ -235,6 +246,16 @@ internal object BloomImageLoader {
 
     fun cached(key: String): ImageBitmap? = cache.get(key)
 
+    /**
+     * Cache key for one source decoded for one requested size. Decodes are
+     * downsampled to the request, so a small decode must never be served for
+     * a larger request.
+     */
+    fun cacheKey(url: String?, assetName: String?, reqWidthPx: Int?, reqHeightPx: Int?): String? {
+        val base = url ?: assetName ?: return null
+        return if (reqWidthPx == null && reqHeightPx == null) base else "$base#${reqWidthPx ?: 0}x${reqHeightPx ?: 0}"
+    }
+
     fun computeSampleSize(
         srcWidth: Int,
         srcHeight: Int,
@@ -260,7 +281,7 @@ internal object BloomImageLoader {
         reqWidthPx: Int?,
         reqHeightPx: Int?,
     ): ImageBitmap? {
-        val key = url ?: assetName ?: return null
+        val key = cacheKey(url, assetName, reqWidthPx, reqHeightPx) ?: return null
         cache.get(key)?.let { return it }
 
         val existing = inFlight[key]

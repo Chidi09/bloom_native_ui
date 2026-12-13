@@ -54,11 +54,11 @@ class BloomNativeTreeDiff {
     }
   }
 
-  static BloomNativeTreeDiff? _computeTrees(
+  /// Node-level changes between two encoded roots: updated descriptors and
+  /// removed ids, without the acknowledgement or environment parts.
+  static BloomNativeNodeChanges diffRoots(
     Map<String, Object?> prevRoot,
     Map<String, Object?> nextRoot,
-    Map<String, Object?> previousProps,
-    Map<String, Object?> nextProps,
   ) {
     final updated = <String, Map<String, Object?>>{};
     final removed = <String>[];
@@ -143,6 +143,24 @@ class BloomNativeTreeDiff {
       collectRemoved(prevRoot);
       walk(null, nextRoot);
     }
+    return BloomNativeNodeChanges._(prevRoot, nextRoot, updated, removed);
+  }
+
+  static BloomNativeTreeDiff? _computeTrees(
+    Map<String, Object?> prevRoot,
+    Map<String, Object?> nextRoot,
+    Map<String, Object?> previousProps,
+    Map<String, Object?> nextProps, {
+    BloomNativeNodeChanges? changes,
+  }) {
+    final nodes = changes != null &&
+            identical(changes.previousRoot, prevRoot) &&
+            identical(changes.nextRoot, nextRoot)
+        ? changes
+        : diffRoots(prevRoot, nextRoot);
+    final updated = nodes.updated;
+    final removed = nodes.removed;
+    final nextRootId = nextRoot['id'] as String? ?? 'root';
 
     final prevAck = previousProps['acknowledged'];
     final nextAck = nextProps['acknowledged'];
@@ -203,16 +221,52 @@ class BloomNativeTreeDiff {
       };
 }
 
-/// Tree differ used by the native host after the first frame.
+/// Node-level changes between two encoded roots.
+class BloomNativeNodeChanges {
+  BloomNativeNodeChanges._(
+      this.previousRoot, this.nextRoot, this.updated, this.removed);
+
+  final Map<String, Object?> previousRoot;
+  final Map<String, Object?> nextRoot;
+  final Map<String, Map<String, Object?>> updated;
+  final List<String> removed;
+}
+
+/// Tree differ for one native host.
+///
+/// The view diffs each newly built root against the one before it in
+/// [diffRoots], so removed nodes are forgotten on every build, even before
+/// the platform view exists. [diff] then reuses that result when it is
+/// asked for the same pair of roots, which is the normal case.
 class BloomNativeTreeDiffer {
+  BloomNativeNodeChanges? _last;
+
+  /// Diffs two encoded roots and remembers the result for [diff].
+  BloomNativeNodeChanges diffRoots(
+    Map<String, Object?> previousRoot,
+    Map<String, Object?> nextRoot,
+  ) =>
+      _last = BloomNativeTreeDiff.diffRoots(previousRoot, nextRoot);
+
   /// Computes an incremental diff between the previously sent props and the
   /// next props, or `null` when nothing changed or no diff is possible.
   BloomNativeTreeDiff? diff(
     Map<String, Object?> previousProps,
     Map<String, Object?> nextProps,
-  ) =>
-      BloomNativeTreeDiff.compute(previousProps, nextProps);
+  ) {
+    final prevRoot = previousProps['root'];
+    final nextRoot = nextProps['root'];
+    if (prevRoot is! Map<String, Object?> ||
+        nextRoot is! Map<String, Object?>) {
+      return null;
+    }
+    return BloomNativeTreeDiff._computeTrees(
+        prevRoot, nextRoot, previousProps, nextProps,
+        changes: _last);
+  }
 
-  /// Kept for API compatibility; the differ holds no state.
-  void reset() {}
+  /// Forgets the remembered root diff.
+  void reset() {
+    _last = null;
+  }
 }

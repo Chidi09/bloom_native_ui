@@ -1,5 +1,6 @@
 import 'package:bloom_native_ui/bloom_native_ui.dart';
-import 'package:bloom_native_ui/src/native/node.dart' show BloomNativeTreeEncoder;
+import 'package:bloom_native_ui/src/native/node.dart'
+    show BloomNativeTreeEncoder;
 import 'package:bloom_native_ui/src/native/tree_diff.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -261,5 +262,25 @@ void main() {
       expect(diff.updated['root']!['childIds'], ['root/k:y', 'root/k:x']);
       expect(diff.removed, isEmpty);
     });
+  });
+
+  test('the differ reuses a root diff for the same pair of roots', () {
+    final encoder = BloomNativeTreeEncoder();
+    final differ = BloomNativeTreeDiffer();
+    final first = encoder.encode(BloomNativeColumn(children: [
+      BloomNativeText('A', key: 'a'),
+      BloomNativeText('B', key: 'b'),
+    ]));
+    final second = encoder.encode(BloomNativeColumn(children: [
+      BloomNativeText('A', key: 'a'),
+    ]));
+    final changes = differ.diffRoots(first.root, second.root);
+    expect(changes.removed, ['root/k:b']);
+    encoder.forget(changes.removed);
+    expect(second.containsId('root/k:b'), isFalse);
+
+    final diff = differ.diff({'root': first.root}, {'root': second.root})!;
+    expect(identical(diff.removed, changes.removed), isTrue);
+    expect(diff.updated.keys, ['root']);
   });
 }

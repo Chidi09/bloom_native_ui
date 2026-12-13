@@ -118,11 +118,11 @@ private struct BloomNativeEffect: View {
     @ViewBuilder private var dragContent: some View {
         if node.string("kind") == "url", let url = URL(string: node.string("value")),
             url.scheme != nil {
-            if node.slots["preview"] != nil {
+            if node.hasSlot("preview") {
                 content.draggable(url) { dragPreview }
             } else { content.draggable(url) }
         } else if node.string("kind") == "text" {
-            if node.slots["preview"] != nil {
+            if node.hasSlot("preview") {
                 content.draggable(node.string("value")) { dragPreview }
             } else { content.draggable(node.string("value")) }
         } else { content }

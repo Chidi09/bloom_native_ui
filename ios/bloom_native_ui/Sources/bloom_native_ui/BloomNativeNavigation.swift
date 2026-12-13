@@ -52,7 +52,7 @@ private func nativeChild(
     _ model: BloomPropsModel,
     _ namespace: Namespace.ID?
 ) -> AnyView {
-    guard let child = node.slots[name] else { return AnyView(EmptyView()) }
+    guard let child = node.slot(name) else { return AnyView(EmptyView()) }
     return AnyView(
         BloomTreeNodeBoxView(
             box: model.box(for: child.id, fallback: child),
@@ -173,7 +173,7 @@ private struct BloomTreeNavigationSplitView: View {
         let content = nativeChild(node, "content", model, namespace)
         let detail = nativeChild(node, "detail", model, namespace)
         let sidebarWidth = (node.props["sidebarWidth"] as? NSNumber)?.doubleValue
-        if node.slots["content"] != nil {
+        if node.hasSlot("content") {
             return AnyView(
                 NavigationSplitView(columnVisibility: visibility) {
                     if let sidebarWidth {
@@ -202,7 +202,7 @@ private struct BloomTreeNavigationSplitView: View {
     }
 
     @ViewBuilder private var withInspector: some View {
-        if #available(iOS 17.0, *), node.slots["inspector"] != nil {
+        if #available(iOS 17.0, *), node.hasSlot("inspector") {
             let width = (node.props["inspectorWidth"] as? NSNumber)?.doubleValue
             split.inspector(isPresented: inspectorPresented) {
                 if let width {

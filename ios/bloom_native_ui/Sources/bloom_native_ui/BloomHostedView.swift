@@ -72,6 +72,34 @@ final class BloomPropsModel: ObservableObject {
         acknowledgedMap[id] ?? (props["acknowledged"] as? [String: Any])?[id] as? Int ?? 0
     }
 
+    /// Refreshes the parents of nodes that changed on their own. Some
+    /// renderers read props two levels down (tabs inside a section, menu bar
+    /// commands), so the refresh climbs through ancestors that are not
+    /// box-only containers, up to 3 levels. `force` marks a child whose
+    /// identity (type or scroll target id) changed, which even a box-only
+    /// parent must re-render for. Ancestors that changed themselves are
+    /// skipped; their own update already re-renders them.
+    private func refreshAncestors(_ parents: [String: Bool], skipping changed: (String) -> Bool) {
+        var refreshed = Set<String>()
+        for (parentId, force) in parents {
+            var currentId: String? = parentId
+            var level = 0
+            while let id = currentId, level < 3, !changed(id), let box = nodeBoxes[id] {
+                let boxOnly = Self.boxOnlyContainers.contains(box.node.type)
+                if boxOnly && !(force && level == 0) { break }
+                if refreshed.insert(id).inserted { box.objectWillChange.send() }
+                if boxOnly { break }
+                currentId = parentIds[id]
+                level += 1
+            }
+        }
+    }
+
+    private static func identityChanged(_ old: BloomTreeNode, _ new: BloomTreeNode) -> Bool {
+        old.type != new.type
+            || (new.type == "scrollTarget" && old.string("targetId") != new.string("targetId"))
+    }
+
     func applyFullTree(_ newProps: [String: Any], notifyEnvironment: Bool = true) {
         guard isTreeHost else {
             props = newProps
@@ -95,6 +123,8 @@ final class BloomPropsModel: ObservableObject {
         let nextRootId = rootMap["id"] as? String ?? "root"
         if nextRootId != rootId { rootId = nextRootId }
         var visitedIds = Set<String>()
+        var changedIds = Set<String>()
+        var changedParents: [String: Bool] = [:]
         parentIds.removeAll(keepingCapacity: true)
         func visit(_ map: [String: Any]) {
             let parsed = BloomTreeNode(map, resolver: resolver)
@@ -104,6 +134,11 @@ final class BloomPropsModel: ObservableObject {
             let rev = ack[parsed.id] ?? 0
             if let box = nodeBoxes[parsed.id] {
                 if !box.node.isStructurallyEqual(to: parsed) {
+                    changedIds.insert(parsed.id)
+                    if let parentId = parentIds[parsed.id] {
+                        changedParents[parentId] =
+                            (changedParents[parentId] ?? false) || Self.identityChanged(box.node, parsed)
+                    }
                     box.node = parsed
                 }
                 if box.acknowledgedRevision != rev {
@@ -123,6 +158,7 @@ final class BloomPropsModel: ObservableObject {
         for staleId in nodeBoxes.keys where !visitedIds.contains(staleId) {
             nodeBoxes.removeValue(forKey: staleId)
         }
+        refreshAncestors(changedParents, skipping: { changedIds.contains($0) })
         if nodeBoxes["root"] == nil {
             props = newProps
         }
@@ -167,9 +203,7 @@ final class BloomPropsModel: ObservableObject {
             for slotId in parsed.slotIds.values { parentIds[slotId] = id }
             let rev = acknowledgedMap[id] ?? 0
             if let box = nodeBoxes[id] {
-                let identityChanged = box.node.type != parsed.type
-                    || (parsed.type == "scrollTarget"
-                        && box.node.string("targetId") != parsed.string("targetId"))
+                let identityChanged = Self.identityChanged(box.node, parsed)
                 box.node = parsed
                 if box.acknowledgedRevision != rev {
                     box.acknowledgedRevision = rev
@@ -181,22 +215,7 @@ final class BloomPropsModel: ObservableObject {
                 nodeBoxes[id] = BloomNodeBox(node: parsed, acknowledgedRevision: rev)
             }
         }
-        // Some renderers read props two levels down (tabs inside a section,
-        // menu bar commands), so the refresh climbs through ancestors that are
-        // not box-only containers, up to 3 levels.
-        var refreshed = Set<String>()
-        for (parentId, force) in parentsToRefresh {
-            var currentId: String? = parentId
-            var level = 0
-            while let id = currentId, level < 3, updated[id] == nil, let box = nodeBoxes[id] {
-                let boxOnly = Self.boxOnlyContainers.contains(box.node.type)
-                if boxOnly && !(force && level == 0) { break }
-                if refreshed.insert(id).inserted { box.objectWillChange.send() }
-                if boxOnly { break }
-                currentId = parentIds[id]
-                level += 1
-            }
-        }
+        refreshAncestors(parentsToRefresh, skipping: { updated[$0] != nil })
     }
 }
 

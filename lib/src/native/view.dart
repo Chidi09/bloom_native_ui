@@ -45,6 +45,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
   final _systemUiLeases = <String, Object>{};
   final _differ = BloomNativeTreeDiffer();
   final _encoder = BloomNativeTreeEncoder();
+  Map<String, Object?>? _lastRoot;
 
   void _handleSystemUi(Object? payload) {
     if (payload is! Map ||
@@ -75,6 +76,9 @@ class _BloomNativeViewState extends State<BloomNativeView> {
       NativeSystemUiLeases.release(lease);
     }
     _systemUiLeases.clear();
+    _encoder.reset();
+    _differ.reset();
+    _lastRoot = null;
     super.dispose();
   }
 
@@ -84,6 +88,7 @@ class _BloomNativeViewState extends State<BloomNativeView> {
       _events.clear();
       _differ.reset();
       _encoder.reset();
+      _lastRoot = null;
       for (final lease in _systemUiLeases.values) {
         NativeSystemUiLeases.release(lease);
       }
@@ -93,18 +98,22 @@ class _BloomNativeViewState extends State<BloomNativeView> {
           child: widget.fallback ?? const SizedBox.shrink());
     }
     final tree = _encoder.encode(widget.child);
+    // Diff against the previous build here, not only when a patch is sent,
+    // so removed nodes leave the handler table on every build (also while
+    // the platform view is still being created) before events are pruned.
+    final previousRoot = _lastRoot;
+    if (previousRoot != null && !identical(previousRoot, tree.root)) {
+      _encoder.forget(_differ.diffRoots(previousRoot, tree.root).removed);
+    }
+    _lastRoot = tree.root;
     _events.prune(tree);
     return SizedBox(
         height: widget.height,
         child: NativeViewHost(
           viewType: 'dev.bloom.native_ui/native_tree',
           claimGestures: widget.gestureMode == BloomNativeGestureMode.exclusive,
-          patchBuilder: (previous, next) {
-            final diff = _differ.diff(previous, next);
-            if (diff == null) return null;
-            _encoder.forget(diff.removed);
-            return diff.toMap();
-          },
+          patchBuilder: (previous, next) =>
+              _differ.diff(previous, next)?.toMap(),
           props: {
             'root': tree.root,
             'acknowledged': _events.snapshot,

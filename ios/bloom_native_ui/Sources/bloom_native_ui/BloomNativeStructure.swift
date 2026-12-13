@@ -17,7 +17,7 @@ struct BloomTreeNavigation: View {
         BloomTreeNodeView(node: node, model: model, namespace: namespace)
     }
     private var titleMenuItems: some View {
-        ForEach(node.slots["titleMenu"]?.children ?? []) { item in
+        ForEach(node.slot("titleMenu")?.children ?? []) { item in
             BloomTreeNodeBoxView(
                 box: model.box(for: item.id, fallback: item),
                 model: model,
@@ -70,7 +70,7 @@ struct BloomTreeNavigation: View {
         }
     }
     @ViewBuilder private var searchSuggestionContent: some View {
-        if let suggestions = node.slots["searchSuggestions"] {
+        if let suggestions = node.slot("searchSuggestions") {
             BloomTreeNodeBoxView(
                 box: model.box(for: suggestions.id, fallback: suggestions),
                 model: model,
@@ -87,7 +87,7 @@ struct BloomTreeNavigation: View {
     private var hasSearchScopes: Bool { !searchScopes.isEmpty }
     private func configuredSearch<V: View>(_ view: V) -> some View {
         let withOptions: AnyView
-        if hasSearchScopes || node.slots["searchSuggestions"] != nil {
+        if hasSearchScopes || node.hasSlot("searchSuggestions") {
             withOptions = AnyView(searchOptions(view))
         } else {
             withOptions = AnyView(view)
@@ -119,7 +119,7 @@ struct BloomTreeNavigation: View {
             .modifier(
                 BloomTreeToolbarMinimizeModifier(
                     behavior: node.string("toolbarMinimizeBehavior")))
-        if #available(iOS 16.0, *), node.slots["titleMenu"] != nil {
+        if #available(iOS 16.0, *), node.hasSlot("titleMenu") {
             titled.toolbarTitleMenu { titleMenuItems }
         } else {
             titled
@@ -540,7 +540,7 @@ private struct BloomTreeAvailableBottomAccessory: ViewModifier {
     let namespace: Namespace.ID?
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *),
-            node.slots["bottomAccessory"] != nil || node.slots["inlineAccessory"] != nil
+            node.hasSlot("bottomAccessory") || node.hasSlot("inlineAccessory")
         {
             content.modifier(
                 BloomTreeBottomAccessory(node: node, model: model, namespace: namespace))
@@ -616,7 +616,7 @@ private struct BloomTreeTabSidebarChrome: ViewModifier {
     let namespace: Namespace.ID?
     func body(content: Content) -> AnyView {
         var result = AnyView(content)
-        if let header = node.slots["sidebarHeader"] {
+        if let header = node.slot("sidebarHeader") {
             result = AnyView(
                 result.tabViewSidebarHeader {
                     BloomTreeNodeBoxView(
@@ -626,7 +626,7 @@ private struct BloomTreeTabSidebarChrome: ViewModifier {
                     )
                 })
         }
-        if let footer = node.slots["sidebarFooter"] {
+        if let footer = node.slot("sidebarFooter") {
             result = AnyView(
                 result.tabViewSidebarFooter {
                     BloomTreeNodeBoxView(
@@ -636,7 +636,7 @@ private struct BloomTreeTabSidebarChrome: ViewModifier {
                     )
                 })
         }
-        if let bottom = node.slots["sidebarBottomBar"] {
+        if let bottom = node.slot("sidebarBottomBar") {
             result = AnyView(
                 result.tabViewSidebarBottomBar {
                     BloomTreeNodeBoxView(
@@ -659,7 +659,7 @@ private struct BloomTreeBottomAccessory: ViewModifier {
     func body(content: Content) -> some View {
         content.tabViewBottomAccessory {
             let slot = placement == .inline ? "inlineAccessory" : "bottomAccessory"
-            if let accessory = node.slots[slot] ?? node.slots["bottomAccessory"] {
+            if let accessory = node.slot(slot) ?? node.slot("bottomAccessory") {
                 BloomTreeNodeBoxView(
                     box: model.box(for: accessory.id, fallback: accessory),
                     model: model,

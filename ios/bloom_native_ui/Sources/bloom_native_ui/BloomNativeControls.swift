@@ -316,7 +316,7 @@ struct BloomTreeControl: View {
     }
 
     @ViewBuilder private var label: some View {
-        if node.slots["label"] != nil {
+        if node.hasSlot("label") {
             renderer.child("label")
         } else if let icon = node.props["icon"] as? String {
             Label(node.string("label"), systemImage: icon)

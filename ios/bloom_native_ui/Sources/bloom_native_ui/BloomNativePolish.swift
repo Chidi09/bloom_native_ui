@@ -152,13 +152,6 @@ final class BloomImageCache {
         return max(bounds.width, bounds.height)
     }
 
-    static var screenScale: CGFloat {
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first
-        return scene?.screen.scale ?? 3
-    }
-
     private static func byteCost(of image: UIImage) -> Int {
         if let cg = image.cgImage {
             return max(1, cg.bytesPerRow * cg.height)
@@ -188,6 +181,9 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loadedImage: UIImage?
+    /// The source `loadedImage` and `didFail` belong to. A view whose URL or
+    /// decode size changes must not keep showing the previous image.
+    @State private var loadedKey: String?
     @State private var didFail = false
     @State private var appearedFromNetwork = false
 
@@ -205,32 +201,47 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
         self.failure = failure
         if let url, let cached = BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
             _loadedImage = State(initialValue: cached)
+            _loadedKey = State(initialValue: Self.key(url, maxPixelSize))
         }
     }
 
+    private static func key(_ url: URL?, _ maxPixelSize: Int?) -> String {
+        "\(url?.absoluteString ?? "")#\(maxPixelSize ?? 0)"
+    }
+
+    private var currentKey: String { Self.key(url, maxPixelSize) }
+
     var body: some View {
         Group {
-            if let url, let uiImage = loadedImage ?? BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
+            if let url,
+               let uiImage = (loadedKey == currentKey ? loadedImage : nil)
+                   ?? BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
                 content(Image(uiImage: uiImage))
                     .opacity(appearedFromNetwork && !reduceMotion ? 1 : 1)
                     .transition(reduceMotion ? .identity : .opacity)
-            } else if didFail || url == nil {
+            } else if (didFail && loadedKey == currentKey) || url == nil {
                 failure()
             } else {
                 placeholder()
             }
         }
-        .task(id: "\(url?.absoluteString ?? "")#\(maxPixelSize ?? 0)") {
+        .task(id: currentKey) {
+            let key = currentKey
             guard let url else {
+                loadedImage = nil
+                loadedKey = key
                 didFail = true
                 return
             }
             if let cached = BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
                 loadedImage = cached
+                loadedKey = key
                 didFail = false
                 appearedFromNetwork = false
                 return
             }
+            loadedImage = nil
+            loadedKey = key
             didFail = false
             let fetched = await BloomImageCache.shared.load(url: url, maxPixelSize: maxPixelSize)
             if Task.isCancelled { return }
@@ -253,7 +264,9 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
 /// Warms the image cache for the next few items of a lazy stack or list,
 /// matching Android's prefetch of the 5 items after the last visible one.
 enum BloomImagePrefetcher {
-    static func prefetch(after index: Int, in childIds: [String], resolver: BloomNodeResolver) {
+    static func prefetch(
+        after index: Int, in childIds: [String], resolver: BloomNodeResolver, scale: CGFloat
+    ) {
         guard index + 1 < childIds.count else { return }
         let end = min(index + 5, childIds.count - 1)
         var requests: [(URL, Int?)] = []
@@ -261,7 +274,7 @@ enum BloomImagePrefetcher {
             guard depth <= 3, requests.count < 4, let node = resolver.node(id) else { return }
             if node.type == "asyncImage", let url = URL(string: node.string("url")),
                url.scheme == "https" || url.scheme == "http" {
-                requests.append((url, BloomNativeAsyncImageSizing.maxPixelSize(for: node, scale: BloomImageCache.screenScale)))
+                requests.append((url, BloomNativeAsyncImageSizing.maxPixelSize(for: node, scale: scale)))
             }
             for childId in node.childIds { collect(childId, depth: depth + 1) }
             for slotId in node.slotIds.values { collect(slotId, depth: depth + 1) }
@@ -269,8 +282,10 @@ enum BloomImagePrefetcher {
         for i in (index + 1)...end { collect(childIds[i], depth: 0) }
         guard !requests.isEmpty else { return }
         Task.detached(priority: .utility) {
-            for (url, size) in requests {
-                _ = await BloomImageCache.shared.load(url: url, maxPixelSize: size)
+            await withTaskGroup(of: Void.self) { group in
+                for (url, size) in requests {
+                    group.addTask { _ = await BloomImageCache.shared.load(url: url, maxPixelSize: size) }
+                }
             }
         }
     }

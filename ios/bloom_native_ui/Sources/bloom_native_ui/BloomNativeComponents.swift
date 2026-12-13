@@ -116,7 +116,7 @@ func bloomComponentView(
   case "chart":
     return bloomChartView(node: node, model: model)
   case "label":
-    if node.slots["icon"] != nil {
+    if node.hasSlot("icon") {
       return AnyView(
         Label {
           Text(node.string("title"))
@@ -289,7 +289,7 @@ private struct BloomNativeAsyncImage: View {
       if let assetName = node.props["assetName"] as? String {
         if let image = UIImage(named: assetName) {
           imageContent(Image(uiImage: image))
-        } else if node.slots["error"] != nil {
+        } else if node.hasSlot("error") {
           renderer.child("error")
         } else {
           Image(systemName: "photo").foregroundStyle(.secondary)
@@ -302,13 +302,13 @@ private struct BloomNativeAsyncImage: View {
         ) { image in
           imageContent(image)
         } placeholder: {
-          if node.slots["loading"] != nil {
+          if node.hasSlot("loading") {
             renderer.child("loading")
           } else {
             ProgressView()
           }
         } failure: {
-          if node.slots["error"] != nil {
+          if node.hasSlot("error") {
             renderer.child("error")
           } else {
             Image(systemName: "photo").foregroundStyle(.secondary)
@@ -394,9 +394,8 @@ private struct BloomNativeLazyGridView: View {
     }
   }
   @ViewBuilder private var content: some View {
-    ForEach(node.children) { child in
-      BloomTreeNodeBoxView(
-        box: model.box(for: child.id, fallback: child), model: model, namespace: namespace)
+    BloomPrefetchingChildren(node: node, model: model, namespace: namespace) { child in
+      child.id + ":" + child.type
     }
   }
 }
@@ -547,7 +546,7 @@ private struct BloomNativePageView: View {
     TabView(selection: selection) {
       ForEach(node.children) { page in
         Group {
-          if let content = page.slots["content"] {
+          if let content = page.slot("content") {
             BloomTreeNodeBoxView(
               box: model.box(for: content.id, fallback: content),
               model: model,
@@ -584,7 +583,7 @@ private struct BloomNativeContentUnavailableView: View {
           ContentUnavailableView.search(text: query)
           renderer.child("actions")
         }
-      } else if node.props["systemImage"] == nil && node.slots["actions"] == nil {
+      } else if node.props["systemImage"] == nil && !node.hasSlot("actions") {
         ContentUnavailableView(
           node.string("title"), image: "tray",
           description: Text(node.string("description")))
@@ -1056,7 +1055,7 @@ private struct BloomNativeGroupBoxView: View {
   }
 
   @ViewBuilder var body: some View {
-    if node.slots["label"] != nil {
+    if node.hasSlot("label") {
       GroupBox {
         renderer.child("content")
       } label: {
@@ -1121,7 +1120,7 @@ private struct BloomNativeLabeledContentView: View {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
   }
   @ViewBuilder private var label: some View {
-    if node.slots["label"] != nil { renderer.child("label") }
+    if node.hasSlot("label") { renderer.child("label") }
     else { Text(node.string("title")) }
   }
   @ViewBuilder var body: some View {
@@ -1143,7 +1142,7 @@ private struct BloomNativeControlGroupView: View {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
   }
   @ViewBuilder private var group: some View {
-    if #available(iOS 16.0, *), node.slots["label"] != nil {
+    if #available(iOS 16.0, *), node.hasSlot("label") {
       ControlGroup { renderer.children } label: { renderer.child("label") }
     } else {
       ControlGroup { renderer.children }
@@ -1151,7 +1150,7 @@ private struct BloomNativeControlGroupView: View {
   }
   @ViewBuilder var body: some View {
     if #available(iOS 16.0, *) { styledGroup }
-    else if node.slots["label"] != nil {
+    else if node.hasSlot("label") {
       bloomUnsupportedComponent(node: node, model: model,
         feature: "SwiftUI labeled ControlGroup", minimumIOSVersion: 16,
         content: AnyView(VStack { renderer.child("label"); styledGroup }))

@@ -1,5 +1,22 @@
 ## Unreleased
 
+- Fixes from review:
+  - Dart: removed nodes are forgotten on every build, also before the
+    platform view exists, and the native view resets its encoder on dispose.
+    The patch reuses the build's root diff.
+  - Android: lazy item content types are cached and read without snapshot
+    observation, so an edit inside a row no longer re-measures the list. The
+    press scale returns to rest when a node is reattached or reset and uses
+    the Reduce Motion spec. Image cache keys include the requested size, and
+    prefetch requests the node's real size, concurrently. Standalone lazy
+    stacks and lazy grids use structural content types.
+  - iOS: an async image whose URL or decode size changes shows the
+    placeholder or failure state instead of the previous image. Slot lookups
+    resolve only the slot asked for, lazy containers iterate child ids,
+    prefetch runs concurrently at the view's display scale (also in lazy
+    grids and sections), and the full-tree path refreshes ancestors like the
+    patch path.
+
 - iOS: tree nodes store child and slot ids and resolve them through the host's
   node table, so a full tree parses each node once and a patch is applied in
   one pass without re-comparing props Dart already diffed. Ancestors that read

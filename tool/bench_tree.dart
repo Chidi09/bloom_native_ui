@@ -4,7 +4,8 @@
 // on the same machine rather than reading them as device frame times.
 // ignore_for_file: avoid_print
 import 'package:bloom_native_ui/bloom_native_ui.dart';
-import 'package:bloom_native_ui/src/native/node.dart' show BloomNativeTreeEncoder;
+import 'package:bloom_native_ui/src/native/node.dart'
+    show BloomNativeTreeEncoder;
 import 'package:bloom_native_ui/src/native/tree_diff.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,10 +46,15 @@ void _bench(int rows, {required bool reuse}) {
       'root': encoder.encode(feed((k + 1) % rows)).root,
     };
     build.stop();
+    // Same order as BloomNativeView: diff the roots and forget removed
+    // nodes during build, then build the patch, which reuses that diff.
     diff.start();
+    encoder.forget(differ
+        .diffRoots(previous['root'] as Map<String, Object?>,
+            next['root'] as Map<String, Object?>)
+        .removed);
     final patch = differ.diff(previous, next);
     diff.stop();
-    if (patch != null) encoder.forget(patch.removed);
     updated = patch?.updated.length ?? 0;
     previous = next;
   }

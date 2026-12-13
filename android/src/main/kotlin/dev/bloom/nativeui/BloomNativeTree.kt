@@ -23,8 +23,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -555,6 +559,8 @@ private fun BloomTreeList(
     }
 }
 
+private data class PrefetchRequest(val url: String, val widthPx: Int?, val heightPx: Int?)
+
 private suspend fun prefetchUpcomingImages(
     context: android.content.Context,
     store: BloomTreeStore,
@@ -562,26 +568,32 @@ private suspend fun prefetchUpcomingImages(
     lastVisibleIndex: Int,
 ) {
     if (itemIds.isEmpty()) return
-    val urls = ArrayList<String>(4)
+    val urls = ArrayList<PrefetchRequest>(4)
     val start = (lastVisibleIndex + 1).coerceAtLeast(0)
     val end = (lastVisibleIndex + 5).coerceAtMost(itemIds.lastIndex)
     if (start > end) return
+
+    // Request the size the asyncImage itself will request (its width/height
+    // in pixels, or none), so the prefetched decode is a cache hit.
+    val density = context.resources.displayMetrics.density
+    fun px(node: BloomTreeNode, key: String): Int? =
+        (node.props[key] as? Number)?.toDouble()?.takeIf { it >= 0 }?.let { (it * density).roundToInt() }
 
     fun collectUrls(id: String, depth: Int) {
         if (depth > 3 || urls.size >= 4) return
         val n = store.nodeOrNull(id) ?: return
         if (n.type == "asyncImage") {
             val u = n.string("url")
-            if (u.startsWith("http")) urls.add(u)
+            if (u.startsWith("http")) urls.add(PrefetchRequest(u, px(n, "width"), px(n, "height")))
         }
         for (cid in n.childIds) collectUrls(cid, depth + 1)
         for (sid in n.slotIds.values) collectUrls(sid, depth + 1)
     }
 
-    for (i in start..end) collectUrls(itemIds[i], 0)
+    Snapshot.withoutReadObservation { for (i in start..end) collectUrls(itemIds[i], 0) }
     if (urls.isNotEmpty()) {
         withContext(Dispatchers.IO) {
-            for (u in urls) BloomImageLoader.load(context, u, null, 400, 400)
+            urls.map { r -> async { BloomImageLoader.load(context, r.url, null, r.widthPx, r.heightPx) } }.awaitAll()
         }
     }
 }
@@ -673,10 +685,23 @@ internal fun bloomExpandsWidth(id: String, store: BloomTreeStore, depth: Int = 0
  * type, so cards with different layouts must not share one, while items of
  * the same layout should.
  */
-internal fun BloomTreeStore.contentShape(id: String): String? {
-    val node = nodeOrNull(id) ?: return null
-    return buildString { appendShape(this@contentShape, node, depth = 0) }
-}
+internal fun BloomTreeStore.contentShape(id: String): String? =
+    // Lazy lists query content types during measure. Reading node state there
+    // would make an edit inside any row re-measure the list, so the shape is
+    // read without observation and cached until the item's own node changes.
+    // A type change deeper in the row can leave the cached shape stale; that
+    // only costs composition reuse, never correctness.
+    Snapshot.withoutReadObservation {
+        val node = nodeOrNull(id) ?: return@withoutReadObservation null
+        val cached = shapeCache[id]
+        if (cached != null && cached.first === node) {
+            cached.second
+        } else {
+            val shape = buildString { appendShape(this@contentShape, node, depth = 0) }
+            shapeCache[id] = node to shape
+            shape
+        }
+    }
 
 private fun StringBuilder.appendShape(store: BloomTreeStore, node: BloomTreeNode, depth: Int) {
     append(node.type)

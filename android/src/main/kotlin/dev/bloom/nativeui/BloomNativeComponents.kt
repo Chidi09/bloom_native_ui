@@ -116,7 +116,7 @@ internal fun bloomComponentView(
             modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(node.double("spacing", 8.0).dp),
         ) {
-            items(node.childIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.contentShape(it) }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     }
     "lazyHStack" -> {
@@ -124,7 +124,7 @@ internal fun bloomComponentView(
             modifier = modifier,
             horizontalArrangement = Arrangement.spacedBy(node.double("spacing", 8.0).dp),
         ) {
-            items(node.childIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.contentShape(it) }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     }
     "table" -> BloomTableComponent(node, store, modifier)
@@ -192,12 +192,13 @@ private fun BloomAsyncImageComponent(node: BloomTreeNode, store: BloomTreeStore,
     val reqWidthPx = with(density) { w?.dp?.roundToPx() }
     val reqHeightPx = with(density) { h?.dp?.roundToPx() }
 
-    val initialCached = remember(key) { if (key.isNotEmpty()) BloomImageLoader.cached(key) else null }
-    var bitmap by remember(key) { mutableStateOf(initialCached) }
-    var fromNetwork by remember(key) { mutableStateOf(false) }
-    var failed by remember(key) { mutableStateOf(false) }
+    val cacheKey = BloomImageLoader.cacheKey(urlStr, assetName, reqWidthPx, reqHeightPx)
+    val initialCached = remember(cacheKey) { cacheKey?.let { BloomImageLoader.cached(it) } }
+    var bitmap by remember(cacheKey) { mutableStateOf(initialCached) }
+    var fromNetwork by remember(cacheKey) { mutableStateOf(false) }
+    var failed by remember(cacheKey) { mutableStateOf(false) }
 
-    LaunchedEffect(key, reqWidthPx, reqHeightPx) {
+    LaunchedEffect(cacheKey) {
         if (bitmap == null && key.isNotEmpty()) {
             val loaded = BloomImageLoader.load(context, urlStr, assetName, reqWidthPx, reqHeightPx)
             if (loaded != null) {
@@ -378,7 +379,7 @@ private fun BloomLazyGridComponent(node: BloomTreeNode, store: BloomTreeStore, m
             verticalArrangement = Arrangement.spacedBy(spacing),
             modifier = modifier,
         ) {
-            items(node.childIds, key = { it }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.contentShape(it) }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     } else {
         LazyVerticalGrid(
@@ -387,7 +388,7 @@ private fun BloomLazyGridComponent(node: BloomTreeNode, store: BloomTreeStore, m
             verticalArrangement = Arrangement.spacedBy(spacing),
             modifier = modifier,
         ) {
-            items(node.childIds, key = { it }) { cid -> BloomTreeNodeById(id = cid, store = store) }
+            items(node.childIds, key = { it }, contentType = { store.contentShape(it) }) { cid -> BloomTreeNodeById(id = cid, store = store) }
         }
     }
 }

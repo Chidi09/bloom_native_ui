@@ -45,6 +45,13 @@ struct BloomTreeNode: Identifiable {
         slotIds.compactMapValues { resolver?.node($0) }
     }
 
+    /// One slot's current node, without resolving the other slots.
+    func slot(_ name: String) -> BloomTreeNode? {
+        slotIds[name].flatMap { resolver?.node($0) }
+    }
+
+    func hasSlot(_ name: String) -> Bool { slotIds[name] != nil }
+
     func isStructurallyEqual(to other: BloomTreeNode) -> Bool {
         id == other.id
             && type == other.type
@@ -153,6 +160,32 @@ struct BloomTreeNodeBoxView: View {
     }
 }
 
+/// Children of a lazy container, iterated by id. Each item looks up its own
+/// box, and as it appears it prefetches the images of the next few items at
+/// the display scale this view is rendered at.
+struct BloomPrefetchingChildren: View {
+    let node: BloomTreeNode
+    let model: BloomPropsModel
+    var namespace: Namespace.ID? = nil
+    let identity: (BloomTreeNode) -> String
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        ForEach(node.childIds, id: \.self) { childId in
+            if let box = model.existingBox(for: childId) {
+                BloomTreeNodeBoxView(box: box, model: model, namespace: namespace)
+                    .id(identity(box.node))
+                    .onAppear {
+                        guard let index = node.childIds.firstIndex(of: childId) else { return }
+                        BloomImagePrefetcher.prefetch(
+                            after: index, in: node.childIds, resolver: model.resolver,
+                            scale: displayScale)
+                    }
+            }
+        }
+    }
+}
+
 /// Renders one slot of [parent] through its observed box, so the slot
 /// refreshes when only its own node is patched.
 struct BloomTreeSlotView: View {
@@ -162,7 +195,7 @@ struct BloomTreeSlotView: View {
     var namespace: Namespace.ID? = nil
 
     var body: some View {
-        if let child = parent.slots[slot] {
+        if let child = parent.slot(slot) {
             BloomTreeNodeBoxView(
                 box: model.box(for: child.id, fallback: child),
                 model: model,
@@ -177,7 +210,7 @@ struct BloomTreeNodeView: View {
     var namespace: Namespace.ID? = nil
 
     func child(_ name: String) -> AnyView {
-        guard let child = node.slots[name] else { return AnyView(EmptyView()) }
+        guard let child = node.slot(name) else { return AnyView(EmptyView()) }
         return AnyView(
             BloomTreeNodeBoxView(
                 box: model.box(for: child.id, fallback: child),
@@ -185,29 +218,22 @@ struct BloomTreeNodeView: View {
                 namespace: namespace
             ).id(swiftUIIdentity(for: child)))
     }
+    /// Children, iterated by id: each row looks up its own box, so no array
+    /// of child nodes is built for the whole container.
     var children: some View {
-        ForEach(node.children) { child in
-            BloomTreeNodeBoxView(
-                box: model.box(for: child.id, fallback: child),
-                model: model,
-                namespace: namespace
-            ).id(swiftUIIdentity(for: child))
+        ForEach(node.childIds, id: \.self) { childId in
+            if let box = model.existingBox(for: childId) {
+                BloomTreeNodeBoxView(box: box, model: model, namespace: namespace)
+                    .id(swiftUIIdentity(for: box.node))
+            }
         }
     }
 
     /// Children of a lazy container: each item, as it appears, prefetches
     /// the images of the next few items.
     var prefetchingChildren: some View {
-        ForEach(Array(node.children.enumerated()), id: \.element.id) { index, child in
-            BloomTreeNodeBoxView(
-                box: model.box(for: child.id, fallback: child),
-                model: model,
-                namespace: namespace
-            )
-            .id(swiftUIIdentity(for: child))
-            .onAppear {
-                BloomImagePrefetcher.prefetch(after: index, in: node.childIds, resolver: model.resolver)
-            }
+        BloomPrefetchingChildren(node: node, model: model, namespace: namespace) { child in
+            swiftUIIdentity(for: child)
         }
     }
 
@@ -525,16 +551,8 @@ private struct BloomTreeList: View {
 
     private var list: some View {
         List {
-            ForEach(Array(node.children.enumerated()), id: \.element.id) { index, child in
-                BloomTreeNodeBoxView(
-                    box: model.box(for: child.id, fallback: child),
-                    model: model,
-                    namespace: namespace
-                )
-                .id(child.id + ":" + child.type)
-                .onAppear {
-                    BloomImagePrefetcher.prefetch(after: index, in: node.childIds, resolver: model.resolver)
-                }
+            BloomPrefetchingChildren(node: node, model: model, namespace: namespace) { child in
+                child.id + ":" + child.type
             }
         }
     }
@@ -603,13 +621,8 @@ private struct BloomTreeSection: View {
     }
 
     private var children: some View {
-        ForEach(node.children) { child in
-            BloomTreeNodeBoxView(
-                box: model.box(for: child.id, fallback: child),
-                model: model,
-                namespace: namespace
-            )
-            .id(child.id + ":" + child.type)
+        BloomPrefetchingChildren(node: node, model: model, namespace: namespace) { child in
+            child.id + ":" + child.type
         }
     }
 }

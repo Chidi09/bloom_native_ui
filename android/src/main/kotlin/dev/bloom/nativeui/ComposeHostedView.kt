@@ -122,6 +122,9 @@ internal data class BloomTreeNode(
 internal class BloomTreeStore(initialProps: Map<String, Any?> = emptyMap()) {
     private val nodeStates = HashMap<String, MutableState<BloomTreeNode>>()
     private val ackStates = HashMap<String, MutableIntState>()
+
+    /** Lazy item content shapes, keyed by id with the node they were built from. */
+    internal val shapeCache = HashMap<String, Pair<BloomTreeNode, String>>()
     private val localSequences = HashMap<String, Int>()
 
     var rootId by mutableStateOf("root")
@@ -242,6 +245,7 @@ internal class BloomTreeStore(initialProps: Map<String, Any?> = emptyMap()) {
             for (stale in staleIds) {
                 nodeStates.remove(stale)
                 ackStates.remove(stale)
+                shapeCache.remove(stale)
             }
         }
     }
@@ -277,6 +281,7 @@ internal class BloomTreeStore(initialProps: Map<String, Any?> = emptyMap()) {
                     val id = idAny as? String ?: continue
                     nodeStates.remove(id)
                     ackStates.remove(id)
+                    shapeCache.remove(id)
                 }
             }
 
