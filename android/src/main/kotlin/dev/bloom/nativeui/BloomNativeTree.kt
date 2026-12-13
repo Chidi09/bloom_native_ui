@@ -452,7 +452,7 @@ private fun BloomTreeScroll(
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             modifier = modifier,
         ) {
-            items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
+            items(itemIds, key = { it }, contentType = { store.contentShape(it) }) { cid ->
                 BloomTreeNodeById(id = cid, store = store)
             }
         }
@@ -464,7 +464,7 @@ private fun BloomTreeScroll(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomInset),
             modifier = modifier,
         ) {
-            items(itemIds, key = { it }, contentType = { store.nodeOrNull(it)?.type }) { cid ->
+            items(itemIds, key = { it }, contentType = { store.contentShape(it) }) { cid ->
                 BloomTreeNodeById(id = cid, store = store)
             }
         }
@@ -520,7 +520,7 @@ private fun BloomTreeList(
                 itemsIndexed(
                     items = sectionChildren,
                     key = { _, cid -> cid },
-                    contentType = { _, cid -> store.nodeOrNull(cid)?.type },
+                    contentType = { _, cid -> store.contentShape(cid) },
                 ) { index, cid ->
                     val shape = ListItemDefaults.segmentedShapes(
                         index = index,
@@ -547,7 +547,7 @@ private fun BloomTreeList(
                     }
                 }
             } else {
-                item(key = childId, contentType = childNode?.type) {
+                item(key = childId, contentType = store.contentShape(childId)) {
                     BloomTreeNodeById(id = childId, store = store)
                 }
             }
@@ -665,3 +665,42 @@ internal fun bloomExpandsWidth(id: String, store: BloomTreeStore, depth: Int = 0
     if (node.childIds.isNotEmpty() || node.slotIds.size != 1) return false
     return bloomExpandsWidth(content, store, depth + 1)
 }
+
+/**
+ * A lazy item's content type: its node type plus the types of its children
+ * and grandchildren, for example `column[image,text,row[symbol,text]]`.
+ * Lazy lists reuse item compositions only between items of the same content
+ * type, so cards with different layouts must not share one, while items of
+ * the same layout should.
+ */
+internal fun BloomTreeStore.contentShape(id: String): String? {
+    val node = nodeOrNull(id) ?: return null
+    return buildString { appendShape(this@contentShape, node, depth = 0) }
+}
+
+private fun StringBuilder.appendShape(store: BloomTreeStore, node: BloomTreeNode, depth: Int) {
+    append(node.type)
+    if (depth == 2) return
+    val ids = node.childIds.take(12)
+    if (ids.isNotEmpty()) {
+        append('[')
+        ids.forEachIndexed { index, childId ->
+            if (index > 0) append(',')
+            val child = store.nodeOrNull(childId)
+            if (child == null) append('?') else appendShape(store, child, depth + 1)
+        }
+        if (node.childIds.size > ids.size) append(",+")
+        append(']')
+    }
+    if (node.slotIds.isNotEmpty()) {
+        append('{')
+        node.slotIds.entries.forEachIndexed { index, (slot, slotId) ->
+            if (index > 0) append(',')
+            append(slot).append(':')
+            val child = store.nodeOrNull(slotId)
+            if (child == null) append('?') else appendShape(store, child, depth + 1)
+        }
+        append('}')
+    }
+}
+

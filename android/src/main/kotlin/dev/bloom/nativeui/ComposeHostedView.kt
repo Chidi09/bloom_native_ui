@@ -26,7 +26,6 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -113,10 +112,16 @@ internal data class BloomTreeNode(
  * Fine-grained reactive store for native_tree nodes.
  * Mutations occur inside [Snapshot.withMutableSnapshot] and only update nodes
  * whose structural equality changed, yielding O(changed nodes) Compose recomposition.
+ *
+ * The id tables are plain maps, not snapshot state maps: reading one key of a
+ * snapshot map subscribes the reader to writes of every key, so adding a row
+ * would invalidate every other row. Each entry is its own snapshot state
+ * instead, and a node appears or disappears through its parent's childIds or
+ * slotIds, which are state. All reads and writes happen on the main thread.
  */
 internal class BloomTreeStore(initialProps: Map<String, Any?> = emptyMap()) {
-    private val nodeStates = mutableStateMapOf<String, MutableState<BloomTreeNode>>()
-    private val ackStates = mutableStateMapOf<String, MutableIntState>()
+    private val nodeStates = HashMap<String, MutableState<BloomTreeNode>>()
+    private val ackStates = HashMap<String, MutableIntState>()
     private val localSequences = HashMap<String, Int>()
 
     var rootId by mutableStateOf("root")
@@ -135,7 +140,13 @@ internal class BloomTreeStore(initialProps: Map<String, Any?> = emptyMap()) {
 
     fun nodeOrNull(id: String): BloomTreeNode? = nodeStates[id]?.value
 
-    fun acknowledged(id: String): Int = ackStates[id]?.intValue ?: 0
+    /**
+     * The latest revision Dart acknowledged for [id]. The state is created on
+     * first read, so a reader recomposes when the first acknowledgement
+     * (0 to 1) arrives.
+     */
+    fun acknowledged(id: String): Int =
+        ackStates.getOrPut(id) { mutableIntStateOf(0) }.intValue
 
     fun emitTreeEvent(id: String, name: String, value: Any? = null): Int {
         val revision = (localSequences[id] ?: 0) + 1
@@ -433,12 +444,17 @@ private fun BloomHostedTheme(
     content: @Composable () -> Unit,
 ) {
     val darkTheme = isSystemInDarkTheme()
-    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (darkTheme) {
-        darkColorScheme()
-    } else {
-        lightColorScheme()
+    val baseConfig = LocalConfiguration.current
+    // Keyed on the configuration too: a wallpaper color change arrives as a
+    // configuration change and must refresh the dynamic scheme.
+    val colorScheme = remember(darkTheme, context, baseConfig) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else if (darkTheme) {
+            darkColorScheme()
+        } else {
+            lightColorScheme()
+        }
     }
 
     val dirString = if (state.isTreeHost) {
@@ -457,13 +473,14 @@ private fun BloomHostedTheme(
     } else {
         state.props["locale"] as? String
     }
-    val baseConfig = LocalConfiguration.current
-    val effectiveConfig = if (!localeTag.isNullOrEmpty()) {
-        Configuration(baseConfig).apply {
-            setLocale(Locale.forLanguageTag(localeTag))
+    val effectiveConfig = remember(baseConfig, localeTag) {
+        if (!localeTag.isNullOrEmpty()) {
+            Configuration(baseConfig).apply {
+                setLocale(Locale.forLanguageTag(localeTag))
+            }
+        } else {
+            baseConfig
         }
-    } else {
-        baseConfig
     }
 
     val reduceMotion = remember(context) { isReduceMotionEnabled(context) }

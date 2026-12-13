@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Android: the node and acknowledgement tables are plain maps of per-node
+  state, so inserting or removing a row no longer invalidates every other row.
+  The first acknowledgement still reaches a field that read 0. Lazy items get
+  a structural content type (`column[asyncImage,text]`) so rows of different
+  layouts stop sharing compositions. The color scheme and locale configuration
+  are memoized, and the press-scale effect is a `Modifier.Node` that never
+  recomposes the control.
+
 - Each native view now owns its encoding cache and a persistent event handler
   table, so a reused subtree is never visited (2,000 reused rows: 1.5 ms to
   0.4 ms per update). Nodes no longer copy empty props, children, slots or

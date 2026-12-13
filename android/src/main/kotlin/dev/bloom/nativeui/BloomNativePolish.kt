@@ -10,24 +10,32 @@ import android.view.View
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -128,24 +136,82 @@ internal object BloomHaptics {
 }
 
 /**
- * GPU-only press-scale spring modifier (`graphicsLayer` only, zero layout/recomposition).
+ * Press-scale spring as a [Modifier.Node]: the scale is read only inside the
+ * placement layer block, so pressing re-runs that layer and never recomposes
+ * or re-measures the control.
  */
 internal fun Modifier.bloomPressScale(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true,
     pressedScale: Float = 0.97f,
-): Modifier = composed {
-    val reduceMotion = LocalBloomReduceMotion.current
-    if (!enabled || reduceMotion) return@composed this
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = BloomMotion.pressScaleSpec(false),
-        label = "bloomPressScale",
-    )
-    this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+): Modifier = if (enabled) this then BloomPressScaleElement(interactionSource, pressedScale) else this
+
+private data class BloomPressScaleElement(
+    val interactionSource: MutableInteractionSource,
+    val pressedScale: Float,
+) : ModifierNodeElement<BloomPressScaleNode>() {
+    override fun create() = BloomPressScaleNode(interactionSource, pressedScale)
+
+    override fun update(node: BloomPressScaleNode) {
+        node.update(interactionSource, pressedScale)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "bloomPressScale"
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class BloomPressScaleNode(
+    private var interactionSource: MutableInteractionSource,
+    private var pressedScale: Float,
+) : Modifier.Node(), LayoutModifierNode, CompositionLocalConsumerModifierNode {
+    private val scale = Animatable(1f)
+    private var collectJob: Job? = null
+
+    override fun onAttach() {
+        collectPresses()
+    }
+
+    fun update(source: MutableInteractionSource, pressed: Float) {
+        pressedScale = pressed
+        if (source != interactionSource) {
+            interactionSource = source
+            collectJob?.cancel()
+            coroutineScope.launch { scale.snapTo(1f) }
+            collectPresses()
+        }
+    }
+
+    private fun collectPresses() {
+        collectJob = coroutineScope.launch {
+            val presses = mutableListOf<PressInteraction.Press>()
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> presses.add(interaction)
+                    is PressInteraction.Release -> presses.remove(interaction.press)
+                    is PressInteraction.Cancel -> presses.remove(interaction.press)
+                }
+                val reduceMotion = currentValueOf(LocalBloomReduceMotion)
+                val target = if (presses.isNotEmpty() && !reduceMotion) pressedScale else 1f
+                // A new animateTo cancels the running one, so the latest
+                // press state always wins.
+                launch { scale.animateTo(target, BloomMotion.pressScaleSpec(false)) }
+            }
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+        }
     }
 }
 
