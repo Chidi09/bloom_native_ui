@@ -2,9 +2,9 @@
 
 - iOS: tree nodes store child and slot ids and resolve them through the host's
   node table, so a full tree parses each node once and a patch is applied in
-  one pass without re-comparing props Dart already diffed. A parent that reads
-  its children's props (tabs, menus, pages) refreshes when only a child is
-  patched; plain containers do not. Slots that were rendered from a stale copy
+  one pass without re-comparing props Dart already diffed. Ancestors that read
+  their children's props (tabs, menus, pages) refresh, up to 3 levels, when
+  only a descendant is patched; plain containers stop the walk. Slots that were rendered from a stale copy
   (sheets, popovers, Apple Pay, tips, safe-area bars) now render through their
   observed box. Remote images are decoded with ImageIO at their display size,
   and lazy stacks and lists prefetch images for the next 5 items.

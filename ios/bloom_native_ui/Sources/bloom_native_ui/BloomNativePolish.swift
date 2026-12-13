@@ -116,7 +116,7 @@ final class BloomImageCache {
 
     /// Decodes a thumbnail with ImageIO. `kCGImageSourceShouldCacheImmediately`
     /// decodes it here, off the main thread, and the transform option applies
-    /// the EXIF orientation.
+    /// the image's orientation.
     private static func downsample(_ data: Data, maxPixelSize: Int) -> UIImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {

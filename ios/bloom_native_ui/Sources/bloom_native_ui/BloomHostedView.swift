@@ -181,10 +181,20 @@ final class BloomPropsModel: ObservableObject {
                 nodeBoxes[id] = BloomNodeBox(node: parsed, acknowledgedRevision: rev)
             }
         }
+        // Some renderers read props two levels down (tabs inside a section,
+        // menu bar commands), so the refresh climbs through ancestors that are
+        // not box-only containers, up to 3 levels.
+        var refreshed = Set<String>()
         for (parentId, force) in parentsToRefresh {
-            guard let parent = nodeBoxes[parentId] else { continue }
-            if force || !Self.boxOnlyContainers.contains(parent.node.type) {
-                parent.objectWillChange.send()
+            var currentId: String? = parentId
+            var level = 0
+            while let id = currentId, level < 3, updated[id] == nil, let box = nodeBoxes[id] {
+                let boxOnly = Self.boxOnlyContainers.contains(box.node.type)
+                if boxOnly && !(force && level == 0) { break }
+                if refreshed.insert(id).inserted { box.objectWillChange.send() }
+                if boxOnly { break }
+                currentId = parentIds[id]
+                level += 1
             }
         }
     }
