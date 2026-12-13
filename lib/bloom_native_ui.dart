@@ -2,6 +2,7 @@
 library;
 
 export 'src/capabilities.dart' show BloomNativeUi, BloomNativeUiCapabilities;
+export 'src/haptics.dart' show BloomHaptic, BloomNativeHaptics;
 export 'src/glass_panel.dart' show BloomGlassPanel;
 export 'src/glass_button.dart' show BloomGlassButton, BloomGlassButtonStyle;
 export 'src/glass_toggle.dart' show BloomGlassToggle;
@@ -23,6 +24,7 @@ export 'src/native/controls.dart';
 export 'src/native/structure.dart';
 export 'src/native/glass.dart';
 export 'src/native/view.dart';
+export 'src/native/row_cache.dart';
 
 export 'src/native/navigation.dart';
 

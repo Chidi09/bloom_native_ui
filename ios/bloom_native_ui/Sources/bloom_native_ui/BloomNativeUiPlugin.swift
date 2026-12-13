@@ -41,6 +41,11 @@ public class BloomNativeUiPlugin: NSObject, FlutterPlugin {
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        if call.method == "haptic" {
+            let kind = (call.arguments as? [String: Any])?["kind"] as? String ?? ""
+            result(BloomHaptics.play(named: kind) ? nil : FlutterMethodNotImplemented)
+            return
+        }
         guard call.method == "capabilities" else {
             result(FlutterMethodNotImplemented)
             return

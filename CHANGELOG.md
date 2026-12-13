@@ -1,5 +1,15 @@
 ## Unreleased
 
+- Dart: `BloomNativeHaptics.play(BloomHaptic)` plays native haptics from any
+  Flutter widget without a platform view: UIKit feedback generators on iOS,
+  `HapticFeedbackConstants` on Android (`CONFIRM`, `REJECT`, `TOGGLE_ON` and
+  `TOGGLE_OFF`, `SEGMENT_TICK`, with fallbacks below API 30 and 34).
+- Dart: `BloomNativeRowCache` keeps feed row nodes between builds and builds a
+  row again only when its item changes, so reused rows skip encoding and
+  diffing without manual caching.
+- Docs: `BloomNativeUi.preloadVideos` is documented as Android only; on iOS it
+  does nothing. The README explains why many small native controls inside a
+  Flutter list are slower than hosting the screen as one `BloomNativeView`.
 - Android: the Media3 video cache no longer opens at app start; it opens on
   the player's loader thread when the first video loads.
 - Android: hosted Compose views follow the host activity's lifecycle, so the

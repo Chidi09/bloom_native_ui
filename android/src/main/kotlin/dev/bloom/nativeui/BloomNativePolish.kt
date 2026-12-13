@@ -134,6 +134,21 @@ internal object BloomHaptics {
     fun longPress(view: View) {
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
+
+    /** Plays a haptic named by `BloomNativeHaptics` in Dart; false if unknown. */
+    fun play(view: View, kind: String): Boolean {
+        when (kind) {
+            "tap" -> tap(view)
+            "selection" -> tick(view)
+            "toggleOn" -> toggle(view, on = true)
+            "toggleOff" -> toggle(view, on = false)
+            "confirm" -> confirm(view)
+            "reject" -> reject(view)
+            "longPress" -> longPress(view)
+            else -> return false
+        }
+        return true
+    }
 }
 
 /**

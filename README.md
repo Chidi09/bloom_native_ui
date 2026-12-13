@@ -193,18 +193,39 @@ falls back to the normal mode where HCPP is unsupported. No frame-time numbers
 are published yet: they will come from a profile build on a real mid-range
 phone, not from an emulator.
 
+**Adopting one screen at a time.** Each native control placed directly in a
+Flutter widget tree (`BloomGlassButton`, `BloomGlassToggle` and the like) is
+its own platform view with its own compositing surface. A Flutter `ListView`
+holding many of them is slower than plain Flutter widgets. To move a busy
+screen, such as a feed, settings or the tab shell, host it as one
+`BloomNativeView` and build its contents from native nodes. The rest of the
+app stays ordinary Flutter.
+
+**Haptics.** `BloomNativeHaptics.play(BloomHaptic.confirm)` plays the
+platform's own feedback from any Flutter widget, with no platform view. iOS
+uses UIKit's feedback generators. Android uses `HapticFeedbackConstants`
+(`CONFIRM`, `REJECT`, `TOGGLE_ON`, `SEGMENT_TICK` and others, with fallbacks
+on older API levels) and honors the user's touch-feedback setting.
+
 **Tree updates.** Each `setState` rebuilds the Dart `BloomNativeNode` tree.
 Only the changed nodes cross the channel (`patchTree`). The rebuild and the
 diff walk run in Dart before that. Encoding is memoized by node identity: a
 node instance reused at the same position keeps its encoding, and the differ
-skips its whole subtree. For long feeds, build row nodes once and replace only
-the rows that change:
+skips its whole subtree. For long feeds, `BloomNativeRowCache` keeps row
+nodes between builds and builds a row again only when its item changes
+(`==`), so `build()` code stays ordinary:
 
 ```dart
-// Keep row nodes between builds; rebuild a row only when its data changes.
-_rows[i] = BloomNativeLazyVStack(key: item.id, children: [...]);
-return BloomNativeLazyVStack(children: List.of(_rows));
+final _rows = BloomNativeRowCache<Message>(key: (m) => m.id);
+
+BloomNativeNode buildTree() => BloomNativeLazyVStack(
+      children: _rows.build(messages, (m) => BloomNativeLabel(m.text)),
+    );
 ```
+
+Use immutable items with value equality. Call `_rows.clear()` when a row
+depends on something outside its item, such as a theme or a selection held
+elsewhere.
 
 Measured with `flutter test tool/bench_tree.dart` on an Apple-silicon Mac,
 with one toggle changing per update in a feed of 3-node rows:

@@ -86,6 +86,15 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 }
                 result.success(null)
             }
+            "haptic" -> {
+                val kind = call.argument<String>("kind").orEmpty()
+                val view = currentActivity?.window?.decorView
+                when {
+                    view == null -> result.success(null)
+                    BloomHaptics.play(view, kind) -> result.success(null)
+                    else -> result.notImplemented()
+                }
+            }
             else -> result.notImplemented()
         }
     }

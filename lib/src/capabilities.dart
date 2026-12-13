@@ -89,6 +89,9 @@ abstract final class BloomNativeUi {
 
   /// Pre-warms and caches the leading bytes of [urls] on the native video
   /// engine so playback starts immediately when a [BloomNativeVideo] mounts.
+  ///
+  /// Android only for now: on iOS this call does nothing and playback streams
+  /// as usual.
   static Future<void> preloadVideos(List<Uri> urls) async {
     if (urls.isEmpty || kIsWeb) return;
     try {

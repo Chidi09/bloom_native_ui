@@ -36,6 +36,27 @@ enum BloomHaptics {
         }
     }
 
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        performOnMain {
+            notificationGenerator.prepare()
+            notificationGenerator.notificationOccurred(type)
+        }
+    }
+
+    /// Plays a haptic named by `BloomNativeHaptics` in Dart. Returns false for
+    /// an unknown name.
+    static func play(named kind: String) -> Bool {
+        switch kind {
+        case "tap": impactLight()
+        case "selection", "toggleOn", "toggleOff": selection()
+        case "confirm": notify(.success)
+        case "reject": notify(.error)
+        case "longPress": impactMedium()
+        default: return false
+        }
+        return true
+    }
+
     private static func performOnMain(_ block: @escaping () -> Void) {
         if Thread.isMainThread {
             block()
