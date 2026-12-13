@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
@@ -391,8 +392,23 @@ internal class ComposeHostedView(
         lifecycle = owner.lifecycle,
     )
 
+    /**
+     * The host activity's lifecycle (FlutterActivity and ComponentActivity are
+     * both LifecycleOwners). Mirroring it pauses the recomposer's frame clock
+     * while the app is in the background, so animations stop ticking.
+     */
+    private val hostLifecycle = (context.findActivity() as? LifecycleOwner)?.lifecycle
+    private val hostObserver = LifecycleEventObserver { _, event ->
+        if (event != Lifecycle.Event.ON_DESTROY) owner.follow(event.targetState)
+    }
+
     init {
-        owner.start()
+        if (hostLifecycle != null) {
+            owner.follow(hostLifecycle.currentState)
+            hostLifecycle.addObserver(hostObserver)
+        } else {
+            owner.start()
+        }
         // A ComponentActivity host (FlutterFragmentActivity) already owns the
         // real dispatcher: use it. Only a plain FlutterActivity needs ours.
         val activity = context.findActivity()
@@ -435,6 +451,7 @@ internal class ComposeHostedView(
     override fun getView(): View = composeView
 
     override fun dispose() {
+        hostLifecycle?.removeObserver(hostObserver)
         channel.setMethodCallHandler(null)
         recomposer.cancel()
         owner.destroy()
@@ -548,10 +565,19 @@ private class HostedOwner : LifecycleOwner, SavedStateRegistryOwner,
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
 
+    /** Moves to the host's state, never below CREATED and never after destroy. */
+    fun follow(hostState: Lifecycle.State) {
+        if (lifecycleRegistry.currentState == Lifecycle.State.DESTROYED) return
+        lifecycleRegistry.currentState = maxOf(hostState, Lifecycle.State.CREATED)
+    }
+
     fun destroy() {
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        // The registry dispatches the pause and stop events still owed, from
+        // whatever state the host left it in.
+        if (lifecycleRegistry.currentState == Lifecycle.State.INITIALIZED) {
+            lifecycleRegistry.currentState = Lifecycle.State.CREATED
+        }
+        lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
     }
 }

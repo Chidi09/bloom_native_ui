@@ -1,5 +1,19 @@
 ## Unreleased
 
+- Android: the Media3 video cache no longer opens at app start; it opens on
+  the player's loader thread when the first video loads.
+- Android: hosted Compose views follow the host activity's lifecycle, so the
+  recomposer's frame clock pauses in the background. Disposal moves straight
+  to DESTROYED instead of replaying pause and stop.
+- Android: the decoded image cache halves on `TRIM_MEMORY_UI_HIDDEN` and
+  empties on `TRIM_MEMORY_BACKGROUND`.
+- Android: tabs keep their saveable state (scroll and lazy list positions)
+  across switches; removed tabs drop it.
+- iOS: tab customizations are decoded once per key instead of on every
+  TabView update; tab change detection uses `childIds`.
+- Dart: `BloomNativeUi.initialize()` skips Flutter glass shader preloading on
+  iOS 26+, where glass is native. Glass widgets still load shaders on mount.
+
 - iOS: nodes are dispatched to their renderer family with one table lookup
   (`BloomNodeDispatch`) instead of asking up to 23 families in turn, and the
   built-in layout, text and control nodes render through a typed

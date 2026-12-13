@@ -497,17 +497,8 @@ struct BloomTreeTabs: View {
             !key.isEmpty
         else { return nil }
         return Binding(
-            get: {
-                guard let data = UserDefaults.standard.data(forKey: key),
-                    let customization = try? JSONDecoder().decode(
-                        TabViewCustomization.self, from: data)
-                else { return TabViewCustomization() }
-                return customization
-            },
-            set: { customization in
-                guard let data = try? JSONEncoder().encode(customization) else { return }
-                UserDefaults.standard.set(data, forKey: key)
-            })
+            get: { BloomTabCustomizationStore.load(key) },
+            set: { BloomTabCustomizationStore.save($0, key) })
     }
 
     var body: some View {
@@ -516,7 +507,31 @@ struct BloomTreeTabs: View {
             .bloomOnChange(of: "\(node.acknowledged(by: model)):\(node.string("value"))") { _ in
                 if node.acknowledged(by: model) >= selectionRevision { localSelection = nil }
             }
-            .bloomOnChange(of: node.children.map(\.id)) { _ in localSelection = nil }
+            .bloomOnChange(of: node.childIds) { _ in localSelection = nil }
+    }
+}
+
+/// Saved tab customizations, decoded once per key. SwiftUI reads the
+/// customization binding on every TabView update, so it must not decode
+/// UserDefaults each time.
+@available(iOS 18.0, *)
+@MainActor
+private enum BloomTabCustomizationStore {
+    private static var cache: [String: TabViewCustomization] = [:]
+
+    static func load(_ key: String) -> TabViewCustomization {
+        if let cached = cache[key] { return cached }
+        let decoded = UserDefaults.standard.data(forKey: key).flatMap {
+            try? JSONDecoder().decode(TabViewCustomization.self, from: $0)
+        } ?? TabViewCustomization()
+        cache[key] = decoded
+        return decoded
+    }
+
+    static func save(_ customization: TabViewCustomization, _ key: String) {
+        cache[key] = customization
+        guard let data = try? JSONEncoder().encode(customization) else { return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }
 

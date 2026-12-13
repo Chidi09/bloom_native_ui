@@ -1,6 +1,8 @@
 package dev.bloom.nativeui
 
 import android.app.Activity
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.os.Build
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -14,6 +16,12 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     private var appContext: android.content.Context? = null
     private var experiencesBridge: BloomNativeSystemExperiencesBridge? = null
     private var applicationBridge: BloomNativeApplicationBridge? = null
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) = BloomImageLoader.trimMemory(level)
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        @Deprecated("Superseded by onTrimMemory; never called since API 34.")
+        override fun onLowMemory() = BloomImageLoader.trimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+    }
 
     internal companion object {
         @Volatile
@@ -25,7 +33,7 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
-        BloomVideoEngine.warmUp(binding.applicationContext)
+        binding.applicationContext.registerComponentCallbacks(memoryCallbacks)
 
         val methodChannel = MethodChannel(
             binding.binaryMessenger,
@@ -89,6 +97,7 @@ class BloomNativeUiPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         experiencesBridge = null
         applicationBridge?.dispose()
         applicationBridge = null
+        binding.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {

@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -471,6 +472,19 @@ private fun BloomAdaptiveTabsView(
         return
     }
 
+    // Each tab's saveable state (scroll positions, lazy list state, text kept
+    // with rememberSaveable) survives switching away and back. Tabs that leave
+    // the tree drop their saved state.
+    val tabStates = rememberSaveableStateHolder()
+    val liveTabIds = flatTabs.map { it.id }
+    val seenTabIds = remember { mutableSetOf<String>() }
+    LaunchedEffect(liveTabIds) {
+        val gone = seenTabIds - liveTabIds.toSet()
+        gone.forEach(tabStates::removeState)
+        seenTabIds.clear()
+        seenTabIds.addAll(liveTabIds)
+    }
+
     val selectTab: (String) -> Unit = { tabId ->
         if (localSelected != tabId) {
             BloomHaptics.tick(view)
@@ -512,7 +526,11 @@ private fun BloomAdaptiveTabsView(
                         label = "tabCrossfadeRail",
                     ) { tabNodeId ->
                         val tabNode = store.nodeState(tabNodeId)?.value
-                        if (tabNode != null) BloomTreeSlot(tabNode, "content", store)
+                        if (tabNode != null) {
+                            tabStates.SaveableStateProvider(tabNodeId) {
+                                BloomTreeSlot(tabNode, "content", store)
+                            }
+                        }
                     }
                 }
                 if (node.slotIds.containsKey("bottomAccessory")) {
@@ -547,7 +565,9 @@ private fun BloomAdaptiveTabsView(
                 ) { tabNodeId ->
                     val tabNode = store.nodeState(tabNodeId)?.value
                     if (tabNode != null) {
-                        BloomTreeSlot(tabNode, "content", store)
+                        tabStates.SaveableStateProvider(tabNodeId) {
+                            BloomTreeSlot(tabNode, "content", store)
+                        }
                     }
                 }
             }

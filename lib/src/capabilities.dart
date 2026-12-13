@@ -63,11 +63,28 @@ abstract final class BloomNativeUi {
   /// Prepares the Flutter glass renderer without blocking app startup.
   ///
   /// Call once before [runApp]; native views render immediately while optional
-  /// Flutter glass shaders warm up asynchronously in the background.
+  /// Flutter glass shaders warm up asynchronously in the background. On iOS 26
+  /// and later, where glass is drawn natively, the shaders are not preloaded:
+  /// a Flutter glass widget that does mount still loads them on first use.
   static Future<void> initialize() {
     WidgetsFlutterBinding.ensureInitialized();
-    unawaited(LiquidGlassWidgets.initialize().catchError((_) {}));
+    unawaited(_initializeFlutterGlass());
     return Future<void>.value();
+  }
+
+  static Future<void> _initializeFlutterGlass() async {
+    try {
+      var warmUp = GlassWarmUpMode.auto;
+      if (isNativeSupported) {
+        final caps = await capabilities();
+        if (caps.platform == 'ios' && caps.nativeGlass && useNativeViews) {
+          warmUp = GlassWarmUpMode.never;
+        }
+      }
+      await LiquidGlassWidgets.initialize(warmUpMode: warmUp);
+    } catch (_) {
+      // Warm-up is best effort; glass widgets load their shaders on mount.
+    }
   }
 
   /// Pre-warms and caches the leading bytes of [urls] on the native video

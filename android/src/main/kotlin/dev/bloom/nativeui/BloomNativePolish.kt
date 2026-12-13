@@ -1,5 +1,6 @@
 package dev.bloom.nativeui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -245,6 +246,19 @@ internal object BloomImageLoader {
     private val inFlight = ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
 
     fun cached(key: String): ImageBitmap? = cache.get(key)
+
+    /**
+     * Gives decoded bitmaps back under memory pressure. Since API 34 only
+     * `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND` are delivered: hidden
+     * UI halves the cache so returning to the app stays quick, background
+     * empties it. Levels are compared with `>=`, as the docs ask.
+     */
+    fun trimMemory(level: Int) {
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> cache.evictAll()
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.trimToSize(cache.maxSize() / 2)
+        }
+    }
 
     /**
      * Cache key for one source decoded for one requested size. Decodes are

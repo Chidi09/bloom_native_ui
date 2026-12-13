@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -33,13 +34,6 @@ internal object BloomVideoEngine {
     private val cacheLock = Any()
     private val playerPool = ArrayDeque<ExoPlayer>(MAX_POOL_SIZE)
     private val ioExecutor = Executors.newFixedThreadPool(2)
-
-    fun warmUp(context: Context) {
-        val appContext = context.applicationContext
-        ioExecutor.execute {
-            runCatching { getCache(appContext) }
-        }
-    }
 
     private fun getCache(context: Context): SimpleCache {
         cache?.let { return it }
@@ -83,7 +77,7 @@ internal object BloomVideoEngine {
 
         return ExoPlayer.Builder(context.applicationContext)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory(context)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(LazyCacheDataSourceFactory(context.applicationContext)))
             .build()
     }
 
@@ -126,4 +120,16 @@ internal object BloomVideoEngine {
             }
         }
     }
+}
+
+/**
+ * Opens the disk cache on first use, when the player's loader thread asks for
+ * a data source. The `SimpleCache` constructor blocks until its index is
+ * loaded, so creating it here keeps that work off app start and off the main
+ * thread that mounts the video view.
+ */
+@OptIn(UnstableApi::class)
+private class LazyCacheDataSourceFactory(private val context: Context) : DataSource.Factory {
+    private val delegate by lazy { BloomVideoEngine.cacheDataSourceFactory(context) }
+    override fun createDataSource(): DataSource = delegate.createDataSource()
 }
