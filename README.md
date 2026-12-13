@@ -68,6 +68,11 @@ android {
 }
 ```
 
+AGP 9.1.1 builds with this setting but warns that it was tested only up to
+compile SDK 37.0. Add `android.suppressUnsupportedCompileSdk=37.1` to
+`gradle.properties` to silence the warning, or use an AGP version tested
+with 37.1.
+
 ## Usage
 
 Import `package:bloom_native_ui/bloom_native_ui.dart`. When using the Flutter glass
@@ -216,10 +221,10 @@ slots after building it.
 the text locally on the native side. Each keystroke sends a numbered `change`
 event. A `value` arriving from Dart is applied only once Dart has acknowledged
 the latest native revision, so an older echo never overwrites newer typing.
-When Dart echoes back the text the field already shows, native code leaves the
-field alone, so the platform text control keeps its own selection and
-composing region. On Android that is Compose's `OutlinedTextField`; on iOS it
-is SwiftUI's `TextField`. A different value from Dart that arrives while the
+On Android, when Dart echoes back the text the field already shows, the
+Compose `OutlinedTextField` state is unchanged, so the field keeps its own
+selection and composing region. On iOS, the field is SwiftUI's `TextField`;
+how marked text behaves when the echo arrives has not been verified yet. A different value from Dart that arrives while the
 IME is composing replaces the text and can end that composition.
 The same rule covers `focused`: an older focus echo does not dismiss the
 keyboard. Fast `adb` typing has been tested on the Android emulator. CJK and
