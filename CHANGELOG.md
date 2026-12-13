@@ -3,8 +3,13 @@
 - iOS: nodes are dispatched to their renderer family with one table lookup
   (`BloomNodeDispatch`) instead of asking up to 23 families in turn, and the
   built-in layout, text and control nodes render through a typed
-  `@ViewBuilder` without `AnyView`. Family renderers (charts, maps, sheets and
-  so on) still return `AnyView`.
+  `@ViewBuilder` without `AnyView`. Motion and effect modifiers and the feed
+  primitives (`label`, `asyncImage`, `lazyVStack`, `lazyHStack`, `lazyGrid`)
+  render as typed views too, and their content slots no longer go through
+  `AnyView`. The other families sit behind a single `AnyView` branch, so the
+  node view's type no longer repeats the core renderer for every family.
+  Slots rendered with `BloomTreeSlotView` carry the same SwiftUI identity as
+  other children (scroll target id, or id and type).
 
 - Fixes from review:
   - Dart: removed nodes are forgotten on every build, also before the

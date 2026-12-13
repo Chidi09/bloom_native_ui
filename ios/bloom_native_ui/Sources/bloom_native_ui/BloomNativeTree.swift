@@ -160,6 +160,41 @@ struct BloomTreeNodeBoxView: View {
     }
 }
 
+/// A node no built-in renderer handles: an app-registered custom view, or an
+/// error reported to Dart.
+struct BloomUnhandledNodeView: View {
+    let node: BloomTreeNode
+    let model: BloomPropsModel
+    var namespace: Namespace.ID? = nil
+
+    var body: some View {
+        if let custom = BloomNativeViewRegistry.builder(for: node.type) {
+            custom(
+                BloomNativeViewContext(
+                    props: node.props,
+                    children: node.children.map {
+                        AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
+                    },
+                    slots: node.slots.mapValues {
+                        AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
+                    },
+                    emit: { name, value in node.emit(model, name, value) }
+                ))
+        } else {
+            Color.clear.onAppear {
+                model.emit("error", "Unknown native view type: \(node.type)")
+            }
+        }
+    }
+}
+
+/// SwiftUI identity of a rendered child: a scroll target's id, so scroll
+/// positions can address it, otherwise its node id and type, so a slot whose
+/// node changes type starts with fresh state.
+func bloomSwiftUIIdentity(for child: BloomTreeNode) -> String {
+    child.type == "scrollTarget" ? child.string("targetId") : child.id + ":" + child.type
+}
+
 /// Children of a lazy container, iterated by id. Each item looks up its own
 /// box, and as it appears it prefetches the images of the next few items at
 /// the display scale this view is rendered at.
@@ -199,7 +234,8 @@ struct BloomTreeSlotView: View {
             BloomTreeNodeBoxView(
                 box: model.box(for: child.id, fallback: child),
                 model: model,
-                namespace: namespace)
+                namespace: namespace
+            ).id(bloomSwiftUIIdentity(for: child))
         }
     }
 }
@@ -238,42 +274,55 @@ struct BloomTreeNodeView: View {
     }
 
     private func swiftUIIdentity(for child: BloomTreeNode) -> String {
-        child.type == "scrollTarget" ? child.string("targetId") : child.id + ":" + child.type
+        bloomSwiftUIIdentity(for: child)
     }
 
+    /// Hot node families render as typed views; the rest are erased behind
+    /// one `AnyView` branch, so the body's type stays small.
     var body: some View {
         switch BloomNodeDispatch.family(for: node) {
         case .core: coreBody
-        case .navigation: familyView(bloomNavigationView(node: node, model: model, namespace: namespace))
-        case .component: familyView(bloomComponentView(node: node, model: model, namespace: namespace))
-        case .maps: familyView(bloomNativeMapsView(node: node, model: model))
-        case .authentication: familyView(bloomNativeAuthenticationView(node: node, model: model))
-        case .vision: familyView(bloomNativeVisionView(node: node, model: model))
-        case .richTextEditor: familyView(bloomNativeRichTextEditorView(node: node, model: model))
-        case .chart3D: familyView(bloomChart3DView(node: node, model: model))
-        case .graphics: familyView(bloomNativeGraphicsView(node: node, model: model))
-        case .canvas: familyView(bloomCanvasView(node: node))
-        case .livePhoto: familyView(bloomNativeLivePhotoView(node: node, model: model))
-        case .tipsTranslation: familyView(bloomNativeTipsTranslationView(node: node, model: model, namespace: namespace))
-        case .systemTools: familyView(bloomNativeSystemToolsView(node: node, model: model))
-        case .system: familyView(bloomSystemView(node: node, model: model, namespace: namespace))
-        case .appleIntelligence: familyView(bloomNativeAppleIntelligenceView(node: node, model: model, namespace: namespace))
-        case .reality: familyView(bloomNativeRealityView(node: node, model: model))
-        case .document: familyView(bloomDocumentView(node: node, model: model, namespace: namespace))
-        case .commerceAuth: familyView(bloomCommerceAuthView(node: node, model: model, namespace: namespace))
-        case .applePay: familyView(bloomApplePayView(node: node, model: model, namespace: namespace))
-        case .platformSheet: familyView(bloomPlatformSheet(node: node, model: model, namespace: namespace))
-        case .interaction: familyView(bloomInteractionView(node: node, model: model, namespace: namespace))
-        case .application: familyView(bloomApplicationView(node: node, model: model, namespace: namespace))
-        case .effect: familyView(bloomEffectView(node: node, model: model, namespace: namespace))
-        case .motion: familyView(bloomMotionView(node: node, model: model, namespace: namespace))
+        case .feed: BloomFeedNodeView(node: node, model: model, namespace: namespace)
+        case .motion: BloomNativeMotionEffect(node: node, model: model, namespace: namespace)
+        case .effect: BloomNativeEffect(node: node, model: model, namespace: namespace)
+        case let family:
+            if let view = erasedFamilyView(family) {
+                view
+            } else {
+                // A family declined the node (a `graphics` node with an
+                // unknown shape): report it like any unknown type.
+                BloomUnhandledNodeView(node: node, model: model, namespace: namespace)
+            }
         }
     }
 
-    /// A family renderer returns nil when it declines the node (a `graphics`
-    /// node with an unknown shape); the core renderer then reports it.
-    @ViewBuilder private func familyView(_ view: AnyView?) -> some View {
-        if let view { view } else { coreBody }
+    private func erasedFamilyView(_ family: BloomNodeFamily) -> AnyView? {
+        switch family {
+        case .core, .feed, .motion, .effect: return nil
+        case .navigation: return bloomNavigationView(node: node, model: model, namespace: namespace)
+        case .component: return bloomComponentView(node: node, model: model, namespace: namespace)
+        case .maps: return bloomNativeMapsView(node: node, model: model)
+        case .authentication: return bloomNativeAuthenticationView(node: node, model: model)
+        case .vision: return bloomNativeVisionView(node: node, model: model)
+        case .richTextEditor: return bloomNativeRichTextEditorView(node: node, model: model)
+        case .chart3D: return bloomChart3DView(node: node, model: model)
+        case .graphics: return bloomNativeGraphicsView(node: node, model: model)
+        case .canvas: return bloomCanvasView(node: node)
+        case .livePhoto: return bloomNativeLivePhotoView(node: node, model: model)
+        case .tipsTranslation:
+            return bloomNativeTipsTranslationView(node: node, model: model, namespace: namespace)
+        case .systemTools: return bloomNativeSystemToolsView(node: node, model: model)
+        case .system: return bloomSystemView(node: node, model: model, namespace: namespace)
+        case .appleIntelligence:
+            return bloomNativeAppleIntelligenceView(node: node, model: model, namespace: namespace)
+        case .reality: return bloomNativeRealityView(node: node, model: model)
+        case .document: return bloomDocumentView(node: node, model: model, namespace: namespace)
+        case .commerceAuth: return bloomCommerceAuthView(node: node, model: model, namespace: namespace)
+        case .applePay: return bloomApplePayView(node: node, model: model, namespace: namespace)
+        case .platformSheet: return bloomPlatformSheet(node: node, model: model, namespace: namespace)
+        case .interaction: return bloomInteractionView(node: node, model: model, namespace: namespace)
+        case .application: return bloomApplicationView(node: node, model: model, namespace: namespace)
+        }
     }
 
     /// A slot rendered through its observed box, without type erasure.
@@ -374,23 +423,7 @@ struct BloomTreeNodeView: View {
             BloomTreePresentation(node: node, model: model, namespace: namespace)
         case "alert": BloomTreeAlert(node: node, model: model, namespace: namespace)
         default:
-            if let custom = BloomNativeViewRegistry.builder(for: node.type) {
-                custom(
-                    BloomNativeViewContext(
-                        props: node.props,
-                        children: node.children.map {
-                            AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
-                        },
-                        slots: node.slots.mapValues {
-                            AnyView(BloomTreeNodeBoxView(box: model.box(for: $0.id, fallback: $0), model: model, namespace: namespace))
-                        },
-                        emit: { name, value in node.emit(model, name, value) }
-                    ))
-            } else {
-                Color.clear.onAppear {
-                    model.emit("error", "Unknown native view type: \(node.type)")
-                }
-            }
+            BloomUnhandledNodeView(node: node, model: model, namespace: namespace)
         }
     }
 
@@ -419,9 +452,6 @@ private struct BloomTreeScroll: View {
     @State private var hasLocalTarget = false
     @State private var targetRevision = 0
 
-    private var renderer: BloomTreeNodeView {
-        BloomTreeNodeView(node: node, model: model, namespace: namespace)
-    }
     private var targetSignature: String {
         "\(node.acknowledged(by: model)):\(String(describing: node.props["targetId"] ?? NSNull()))"
     }
@@ -444,7 +474,7 @@ private struct BloomTreeScroll: View {
                 scrollViewWithTargets
             } else {
                 ScrollView(axis, showsIndicators: node.bool("showsIndicators", true)) {
-                    renderer.child("content")
+                    BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
                 }
             }
         }
@@ -456,7 +486,8 @@ private struct BloomTreeScroll: View {
     @available(iOS 17.0, *)
     @ViewBuilder private var scrollViewWithTargets: some View {
         let scroll = ScrollView(axis, showsIndicators: node.bool("showsIndicators", true)) {
-            renderer.child("content").scrollTargetLayout()
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
+                .scrollTargetLayout()
         }.scrollPosition(id: target, anchor: anchor)
 
         switch node.string("targetBehavior") {
@@ -483,8 +514,8 @@ private struct BloomTreeScrollTarget: View {
     let model: BloomPropsModel
     let namespace: Namespace.ID?
 
-    private var content: AnyView {
-        BloomTreeNodeView(node: node, model: model, namespace: namespace).child("content")
+    private var content: BloomTreeSlotView {
+        BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
     }
 
     @ViewBuilder var body: some View {
@@ -748,18 +779,19 @@ private struct BloomTreeForm: View {
 /// Renderer family for each node type, so a node is dispatched with one
 /// dictionary lookup instead of asking every family in turn.
 enum BloomNodeFamily {
-    case core, navigation, component, maps, authentication, vision, richTextEditor, chart3D, graphics, canvas, livePhoto, tipsTranslation, systemTools, system, appleIntelligence, reality, document, commerceAuth, applePay, platformSheet, interaction, application, effect, motion
+    case core, feed, navigation, component, maps, authentication, vision, richTextEditor, chart3D, graphics, canvas, livePhoto, tipsTranslation, systemTools, system, appleIntelligence, reality, document, commerceAuth, applePay, platformSheet, interaction, application, effect, motion
 }
 
 enum BloomNodeDispatch {
-    /// Built from each family's `node.type` cases. Where two families list a
+    /// Built from each family's `node.type` cases. `.feed` holds the scrolling
+    /// feed primitives that render as typed views. Where two families list a
     /// type, the one that came first in the old lookup order keeps it
     /// (`system.map` stays with Maps).
     static let table: [String: BloomNodeFamily] = [
         "activityRings": .application,
         "applePayAuthorization": .applePay,
         "applePayButton": .commerceAuth,
-        "asyncImage": .component,
+        "asyncImage": .feed,
         "authentication.local": .authentication,
         "authentication.passkey": .authentication,
         "authentication.webSession": .authentication,
@@ -797,11 +829,11 @@ enum BloomNodeDispatch {
         "grid": .component,
         "gridRow": .component,
         "groupBox": .component,
-        "label": .component,
+        "label": .feed,
         "labeledContent": .component,
-        "lazyGrid": .component,
-        "lazyHStack": .component,
-        "lazyVStack": .component,
+        "lazyGrid": .feed,
+        "lazyHStack": .feed,
+        "lazyVStack": .feed,
         "link": .component,
         "multiDatePicker": .component,
         "nativeMenuBar": .interaction,

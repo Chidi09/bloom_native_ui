@@ -15,14 +15,16 @@ func bloomEffectView(node: BloomTreeNode, model: BloomPropsModel, namespace: Nam
     return AnyView(BloomNativeEffect(node: node, model: model, namespace: namespace))
 }
 
-private struct BloomNativeEffect: View {
+struct BloomNativeEffect: View {
     let node: BloomTreeNode
     let model: BloomPropsModel
     let namespace: Namespace.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var content: AnyView {
-        BloomTreeNodeView(node: node, model: model, namespace: namespace).child("content")
+    private var content: BloomTreeSlotView {
+        BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
     }
+    /// For helpers that take erased content.
+    private var erasedContent: AnyView { AnyView(content) }
     private var edges: Edge.Set {
         switch node.string("edges") {
         case "top": return .top
@@ -68,7 +70,7 @@ private struct BloomNativeEffect: View {
         case "effect.safeAreaBar":
             #if compiler(>=6.2)
                 if #available(iOS 26.0, *) {
-                    safeAreaBarContent(content)
+                    safeAreaBarContent(erasedContent)
                 } else {
                     content
                 }
@@ -108,9 +110,9 @@ private struct BloomNativeEffect: View {
             content.clipShape(
                 RoundedRectangle(cornerRadius: max(0, node.number("cornerRadius", 16))))
         case "effect.windowActivity":
-            BloomWindowActivityEffect(node: node, model: model, content: content)
+            BloomWindowActivityEffect(node: node, model: model, content: erasedContent)
         case "effect.tap":
-            BloomTapEffect(node: node, model: model, content: content)
+            BloomTapEffect(node: node, model: model, content: erasedContent)
         default: content
         }
     }

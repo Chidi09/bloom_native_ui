@@ -70,7 +70,7 @@ private struct BloomNativeUnsupportedComponent: View {
 }
 
 /// iOS 26 label icon-to-title spacing and reserved icon width.
-private struct BloomTreeLabelSpacing: ViewModifier {
+struct BloomTreeLabelSpacing: ViewModifier {
   let node: BloomTreeNode
 
   @ViewBuilder func body(content: Content) -> some View {
@@ -115,36 +115,8 @@ func bloomComponentView(
   switch node.type {
   case "chart":
     return bloomChartView(node: node, model: model)
-  case "label":
-    if node.hasSlot("icon") {
-      return AnyView(
-        Label {
-          Text(node.string("title"))
-        } icon: {
-          renderer.child("icon")
-        }
-        .modifier(BloomTreeLabelSpacing(node: node)))
-    }
-    return AnyView(
-      Label(node.string("title"), systemImage: node.string("systemImage"))
-        .modifier(BloomTreeLabelSpacing(node: node)))
-  case "asyncImage":
-    return AnyView(BloomNativeAsyncImage(node: node, model: model, namespace: namespace))
   case "disclosureGroup":
     return AnyView(BloomNativeDisclosure(node: node, model: model, namespace: namespace))
-  case "lazyVStack":
-    return AnyView(
-      LazyVStack(alignment: node.horizontalAlignment, spacing: node.number("spacing", 8)) {
-        renderer.prefetchingChildren
-      })
-  case "lazyHStack":
-    return AnyView(
-      LazyHStack(
-        alignment: bloomVerticalAlignment(node.string("alignment")),
-        spacing: node.number("spacing", 8)
-      ) {
-        renderer.prefetchingChildren
-      })
   case "grid":
     if #available(iOS 16.0, *) {
       return AnyView(
@@ -173,8 +145,6 @@ func bloomComponentView(
       feature: "SwiftUI Grid row",
       minimumIOSVersion: 16,
       content: AnyView(HStack(spacing: 8) { renderer.children }))
-  case "lazyGrid":
-    return AnyView(BloomNativeLazyGridView(node: node, model: model, namespace: namespace))
   case "gauge":
     if #available(iOS 16.0, *) { return AnyView(BloomNativeGaugeView(node: node)) }
     let low = node.number("min", 0)
@@ -275,7 +245,7 @@ private func bloomAlignment(_ name: String) -> Alignment {
   }
 }
 
-private struct BloomNativeAsyncImage: View {
+struct BloomNativeAsyncImage: View {
   let node: BloomTreeNode
   let model: BloomPropsModel
   var namespace: Namespace.ID?
@@ -377,7 +347,7 @@ private struct BloomNativeDisclosure: View {
   }
 }
 
-private struct BloomNativeLazyGridView: View {
+struct BloomNativeLazyGridView: View {
   let node: BloomTreeNode
   let model: BloomPropsModel
   var namespace: Namespace.ID?
@@ -1177,3 +1147,50 @@ private struct BloomNativeControlGroupView: View {
       minimumIOSMinorVersion: minor, content: AnyView(group))
   }
 }
+
+/// The primitives every scrolling feed row uses, rendered as typed views
+/// rather than through `bloomComponentView`'s `AnyView`.
+struct BloomFeedNodeView: View {
+  let node: BloomTreeNode
+  let model: BloomPropsModel
+  var namespace: Namespace.ID? = nil
+
+  private var renderer: BloomTreeNodeView {
+    BloomTreeNodeView(node: node, model: model, namespace: namespace)
+  }
+
+  var body: some View {
+    switch node.type {
+    case "label":
+      if node.hasSlot("icon") {
+        Label {
+          Text(node.string("title"))
+        } icon: {
+          BloomTreeSlotView(parent: node, slot: "icon", model: model, namespace: namespace)
+        }
+        .modifier(BloomTreeLabelSpacing(node: node))
+      } else {
+        Label(node.string("title"), systemImage: node.string("systemImage"))
+          .modifier(BloomTreeLabelSpacing(node: node))
+      }
+    case "asyncImage":
+      BloomNativeAsyncImage(node: node, model: model, namespace: namespace)
+    case "lazyVStack":
+      LazyVStack(alignment: node.horizontalAlignment, spacing: node.number("spacing", 8)) {
+        renderer.prefetchingChildren
+      }
+    case "lazyHStack":
+      LazyHStack(
+        alignment: bloomVerticalAlignment(node.string("alignment")),
+        spacing: node.number("spacing", 8)
+      ) {
+        renderer.prefetchingChildren
+      }
+    case "lazyGrid":
+      BloomNativeLazyGridView(node: node, model: model, namespace: namespace)
+    default:
+      BloomUnhandledNodeView(node: node, model: model, namespace: namespace)
+    }
+  }
+}
+

@@ -17,14 +17,14 @@ func bloomMotionView(node: BloomTreeNode, model: BloomPropsModel, namespace: Nam
     }
 }
 
-private struct BloomNativeMotionEffect: View {
+struct BloomNativeMotionEffect: View {
     let node: BloomTreeNode
     let model: BloomPropsModel
     let namespace: Namespace.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var content: AnyView {
-        BloomTreeNodeView(node: node, model: model, namespace: namespace).child("content")
+    private var content: BloomTreeSlotView {
+        BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
     }
 
     private var animation: Animation? {
