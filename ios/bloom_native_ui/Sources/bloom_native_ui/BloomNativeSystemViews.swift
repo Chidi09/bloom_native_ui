@@ -560,9 +560,7 @@ private struct BloomSystemShare: View {
     }
     private var child: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]), model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else {
@@ -651,9 +649,7 @@ private struct BloomSystemDocumentPicker: View {
     }
     private var child: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]), model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         if value { pencilLease.acquire(model: model) }
@@ -842,9 +838,7 @@ private struct BloomSystemPhotoPicker: View {
     }
     private var child: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]), model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         if value { pencilLease.acquire(model: model) }
@@ -1001,9 +995,7 @@ private struct BloomSystemCamera: View {
     }
     private var child: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]), model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         if value { pencilLease.acquire(model: model) }
@@ -1185,9 +1177,7 @@ private struct BloomSystemQuickLook: View {
     }
     private var child: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]), model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         if value { pencilLease.acquire(model: model) }

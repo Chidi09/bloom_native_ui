@@ -25,10 +25,7 @@ private struct BloomNativeStatusBar: View {
 
     private var content: AnyView {
         AnyView(
-            BloomTreeNodeView(
-                node: node.slots["content"] ?? BloomTreeNode([:]),
-                model: model,
-                namespace: namespace))
+            BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
 
     @ViewBuilder var body: some View {

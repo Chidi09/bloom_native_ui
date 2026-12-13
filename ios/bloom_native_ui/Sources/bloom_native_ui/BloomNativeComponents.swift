@@ -135,7 +135,7 @@ func bloomComponentView(
   case "lazyVStack":
     return AnyView(
       LazyVStack(alignment: node.horizontalAlignment, spacing: node.number("spacing", 8)) {
-        renderer.children
+        renderer.prefetchingChildren
       })
   case "lazyHStack":
     return AnyView(
@@ -143,7 +143,7 @@ func bloomComponentView(
         alignment: bloomVerticalAlignment(node.string("alignment")),
         spacing: node.number("spacing", 8)
       ) {
-        renderer.children
+        renderer.prefetchingChildren
       })
   case "grid":
     if #available(iOS 16.0, *) {
@@ -279,6 +279,7 @@ private struct BloomNativeAsyncImage: View {
   let node: BloomTreeNode
   let model: BloomPropsModel
   var namespace: Namespace.ID?
+  @Environment(\.displayScale) private var displayScale
   private var renderer: BloomTreeNodeView {
     BloomTreeNodeView(node: node, model: model, namespace: namespace)
   }
@@ -295,7 +296,10 @@ private struct BloomNativeAsyncImage: View {
             .accessibilityLabel("Image unavailable")
         }
       } else {
-        BloomCachedAsyncImage(url: URL(string: node.string("url"))) { image in
+        BloomCachedAsyncImage(
+          url: URL(string: node.string("url")),
+          maxPixelSize: BloomNativeAsyncImageSizing.maxPixelSize(for: node, scale: displayScale)
+        ) { image in
           imageContent(image)
         } placeholder: {
           if node.slots["loading"] != nil {

@@ -85,8 +85,7 @@ private struct BloomPlatformSafariSheet: View {
     }
 
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else { presented = false; return }
@@ -157,8 +156,7 @@ private struct BloomPlatformContactPicker: View {
         .bloomOnChange(of: node.bool("presented")) { setPresented($0) }
     }
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         if value { dismissTracker.reset() }
@@ -239,8 +237,7 @@ private struct BloomPlatformMailComposer: View {
         .bloomOnChange(of: node.bool("presented")) { setPresented($0) }
     }
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else { presented = false; return }
@@ -350,8 +347,7 @@ private struct BloomPlatformMessageComposer: View {
         .bloomOnChange(of: node.bool("presented")) { setPresented($0) }
     }
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else { presented = false; return }
@@ -563,8 +559,7 @@ private struct BloomPlatformEventEditor: View {
         .onDisappear { invalidatePendingPresentation() }
     }
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else {
@@ -698,8 +693,7 @@ private struct BloomPlatformEventViewer: View {
         .onDisappear { invalidatePendingPresentation() }
     }
     private var child: AnyView {
-        AnyView(BloomTreeNodeView(
-            node: node.slots["content"] ?? BloomTreeNode([:]), model: model, namespace: namespace))
+        AnyView(BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     }
     private func setPresented(_ value: Bool) {
         guard value else {

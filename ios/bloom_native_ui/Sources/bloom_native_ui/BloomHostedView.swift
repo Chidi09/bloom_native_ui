@@ -22,6 +22,19 @@ final class BloomPropsModel: ObservableObject {
     private var treeSequences: [String: Int] = [:]
     private var nodeBoxes: [String: BloomNodeBox] = [:]
     private var acknowledgedMap: [String: Int] = [:]
+    /// Parent id of every child or slot id, so a parent that reads its
+    /// children's props can be refreshed when only a child is patched.
+    private var parentIds: [String: String] = [:]
+    let resolver = BloomNodeResolver()
+
+    /// Container types that render their children only through
+    /// `BloomTreeNodeBoxView` and never read a child's props, so a child's own
+    /// update does not need to refresh them.
+    private static let boxOnlyContainers: Set<String> = [
+        "column", "row", "stack", "scroll", "list", "form", "section",
+        "lazyVStack", "lazyHStack", "lazyGrid",
+        "padding", "frame", "background", "tint", "disabled", "opacity",
+    ]
 
     func emitTreeEvent(id: String, name: String, value: Any?) -> Int {
         let revision = (treeSequences[id] ?? 0) + 1
@@ -36,6 +49,7 @@ final class BloomPropsModel: ObservableObject {
         self.layoutDirectionProp = props["layoutDirection"] as? String
         self.localeProp = props["locale"] as? String
         self.emit = emit
+        resolver.model = self
         if isTreeHost {
             applyFullTree(props, notifyEnvironment: false)
         }
@@ -81,9 +95,12 @@ final class BloomPropsModel: ObservableObject {
         let nextRootId = rootMap["id"] as? String ?? "root"
         if nextRootId != rootId { rootId = nextRootId }
         var visitedIds = Set<String>()
+        parentIds.removeAll(keepingCapacity: true)
         func visit(_ map: [String: Any]) {
-            let parsed = BloomTreeNode(map)
+            let parsed = BloomTreeNode(map, resolver: resolver)
             visitedIds.insert(parsed.id)
+            for childId in parsed.childIds { parentIds[childId] = parsed.id }
+            for slotId in parsed.slotIds.values { parentIds[slotId] = parsed.id }
             let rev = ack[parsed.id] ?? 0
             if let box = nodeBoxes[parsed.id] {
                 if !box.node.isStructurallyEqual(to: parsed) {
@@ -135,31 +152,39 @@ final class BloomPropsModel: ObservableObject {
             for id in removed {
                 nodeBoxes.removeValue(forKey: id)
                 acknowledgedMap.removeValue(forKey: id)
+                parentIds.removeValue(forKey: id)
             }
         }
-        if let updated = patch["updated"] as? [String: [String: Any]] {
-            var pendingNodes: [String: BloomTreeNode] = [:]
-            for (id, flatMap) in updated {
-                let parsed = BloomTreeNode(flat: flatMap, lookup: { targetId in
-                    pendingNodes[targetId] ?? self.nodeBoxes[targetId]?.node
-                })
-                pendingNodes[id] = parsed
-            }
-            for (id, _) in updated {
-                let parsed = BloomTreeNode(flat: updated[id]!, lookup: { targetId in
-                    pendingNodes[targetId] ?? self.nodeBoxes[targetId]?.node
-                })
-                let rev = acknowledgedMap[id] ?? 0
-                if let box = nodeBoxes[id] {
-                    if !box.node.isStructurallyEqual(to: parsed) {
-                        box.node = parsed
-                    }
-                    if box.acknowledgedRevision != rev {
-                        box.acknowledgedRevision = rev
-                    }
-                } else {
-                    nodeBoxes[id] = BloomNodeBox(node: parsed, acknowledgedRevision: rev)
+        guard let updated = patch["updated"] as? [String: [String: Any]] else { return }
+        // Dart's differ only sends nodes that changed, so each one is parsed
+        // once and stored without comparing it to the previous version.
+        // Parent id -> whether it must refresh even if it is a box-only
+        // container (containers key children by type and scroll target id).
+        var parentsToRefresh: [String: Bool] = [:]
+        for (id, flatMap) in updated {
+            let parsed = BloomTreeNode(flat: flatMap, resolver: resolver)
+            for childId in parsed.childIds { parentIds[childId] = id }
+            for slotId in parsed.slotIds.values { parentIds[slotId] = id }
+            let rev = acknowledgedMap[id] ?? 0
+            if let box = nodeBoxes[id] {
+                let identityChanged = box.node.type != parsed.type
+                    || (parsed.type == "scrollTarget"
+                        && box.node.string("targetId") != parsed.string("targetId"))
+                box.node = parsed
+                if box.acknowledgedRevision != rev {
+                    box.acknowledgedRevision = rev
                 }
+                if let parentId = parentIds[id], updated[parentId] == nil {
+                    parentsToRefresh[parentId] = (parentsToRefresh[parentId] ?? false) || identityChanged
+                }
+            } else {
+                nodeBoxes[id] = BloomNodeBox(node: parsed, acknowledgedRevision: rev)
+            }
+        }
+        for (parentId, force) in parentsToRefresh {
+            guard let parent = nodeBoxes[parentId] else { continue }
+            if force || !Self.boxOnlyContainers.contains(parent.node.type) {
+                parent.objectWillChange.send()
             }
         }
     }

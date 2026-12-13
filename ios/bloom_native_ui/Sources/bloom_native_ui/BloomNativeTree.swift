@@ -1,43 +1,48 @@
 import SwiftUI
 import UIKit
 
+/// Resolves child and slot ids to the current nodes of one host.
+final class BloomNodeResolver {
+    weak var model: BloomPropsModel?
+
+    func node(_ id: String) -> BloomTreeNode? { model?.existingBox(for: id)?.node }
+}
+
+/// One native tree node. Children and slots are stored as ids and resolved
+/// through the host's node table when read, so a parent always sees the
+/// current version of a child that was patched on its own.
 struct BloomTreeNode: Identifiable {
     let id: String
     let type: String
     let props: [String: Any]
-    let children: [BloomTreeNode]
-    let slots: [String: BloomTreeNode]
     let childIds: [String]
     let slotIds: [String: String]
+    let resolver: BloomNodeResolver?
 
-    init(_ map: [String: Any]) {
+    /// Parses one node of a nested tree map, keeping only its child ids.
+    init(_ map: [String: Any], resolver: BloomNodeResolver? = nil) {
         id = map["id"] as? String ?? "root"
         type = map["type"] as? String ?? "empty"
         props = map["props"] as? [String: Any] ?? [:]
-        let parsedChildren = (map["children"] as? [[String: Any]] ?? []).map(BloomTreeNode.init)
-        children = parsedChildren
-        childIds = parsedChildren.map(\.id)
-        let parsedSlots = (map["slots"] as? [String: [String: Any]] ?? [:]).mapValues(BloomTreeNode.init)
-        slots = parsedSlots
-        slotIds = parsedSlots.mapValues(\.id)
+        childIds = (map["children"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
+        slotIds = (map["slots"] as? [String: [String: Any]] ?? [:]).compactMapValues { $0["id"] as? String }
+        self.resolver = resolver
     }
 
-    init(flat map: [String: Any], lookup: (String) -> BloomTreeNode?) {
+    /// Parses one flattened node from a `patchTree` update.
+    init(flat map: [String: Any], resolver: BloomNodeResolver?) {
         id = map["id"] as? String ?? "root"
         type = map["type"] as? String ?? "empty"
         props = map["props"] as? [String: Any] ?? [:]
-        let cIds = map["childIds"] as? [String] ?? []
-        childIds = cIds
-        children = cIds.compactMap(lookup)
-        let sIds = map["slotIds"] as? [String: String] ?? [:]
-        slotIds = sIds
-        var resolvedSlots: [String: BloomTreeNode] = [:]
-        for (k, targetId) in sIds {
-            if let target = lookup(targetId) {
-                resolvedSlots[k] = target
-            }
-        }
-        slots = resolvedSlots
+        childIds = map["childIds"] as? [String] ?? []
+        slotIds = map["slotIds"] as? [String: String] ?? [:]
+        self.resolver = resolver
+    }
+
+    var children: [BloomTreeNode] { childIds.compactMap { resolver?.node($0) } }
+
+    var slots: [String: BloomTreeNode] {
+        slotIds.compactMapValues { resolver?.node($0) }
     }
 
     func isStructurallyEqual(to other: BloomTreeNode) -> Bool {
@@ -108,7 +113,7 @@ struct BloomNativeTreeView: View {
     @Environment(\.locale) private var systemLocale
     var body: some View {
         let box = model.existingBox(for: model.rootId) ?? {
-            let rootNode = BloomTreeNode(model.props["root"] as? [String: Any] ?? [:])
+            let rootNode = BloomTreeNode(model.props["root"] as? [String: Any] ?? [:], resolver: model.resolver)
             return model.box(for: rootNode.id, fallback: rootNode)
         }()
         BloomTreeNodeBoxView(
@@ -148,6 +153,24 @@ struct BloomTreeNodeBoxView: View {
     }
 }
 
+/// Renders one slot of [parent] through its observed box, so the slot
+/// refreshes when only its own node is patched.
+struct BloomTreeSlotView: View {
+    let parent: BloomTreeNode
+    let slot: String
+    let model: BloomPropsModel
+    var namespace: Namespace.ID? = nil
+
+    var body: some View {
+        if let child = parent.slots[slot] {
+            BloomTreeNodeBoxView(
+                box: model.box(for: child.id, fallback: child),
+                model: model,
+                namespace: namespace)
+        }
+    }
+}
+
 struct BloomTreeNodeView: View {
     let node: BloomTreeNode
     let model: BloomPropsModel
@@ -169,6 +192,22 @@ struct BloomTreeNodeView: View {
                 model: model,
                 namespace: namespace
             ).id(swiftUIIdentity(for: child))
+        }
+    }
+
+    /// Children of a lazy container: each item, as it appears, prefetches
+    /// the images of the next few items.
+    var prefetchingChildren: some View {
+        ForEach(Array(node.children.enumerated()), id: \.element.id) { index, child in
+            BloomTreeNodeBoxView(
+                box: model.box(for: child.id, fallback: child),
+                model: model,
+                namespace: namespace
+            )
+            .id(swiftUIIdentity(for: child))
+            .onAppear {
+                BloomImagePrefetcher.prefetch(after: index, in: node.childIds, resolver: model.resolver)
+            }
         }
     }
 
@@ -486,13 +525,16 @@ private struct BloomTreeList: View {
 
     private var list: some View {
         List {
-            ForEach(node.children) { child in
+            ForEach(Array(node.children.enumerated()), id: \.element.id) { index, child in
                 BloomTreeNodeBoxView(
                     box: model.box(for: child.id, fallback: child),
                     model: model,
                     namespace: namespace
                 )
                 .id(child.id + ":" + child.type)
+                .onAppear {
+                    BloomImagePrefetcher.prefetch(after: index, in: node.childIds, resolver: model.resolver)
+                }
             }
         }
     }

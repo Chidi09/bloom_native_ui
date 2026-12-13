@@ -167,8 +167,7 @@ private struct BloomNativeEffect: View {
 
         @available(iOS 26.0, *)
         @ViewBuilder private func safeAreaBarContent(_ base: AnyView) -> some View {
-            let bar = BloomTreeNodeView(
-                node: node.slots["bar"] ?? BloomTreeNode([:]), model: model, namespace: namespace)
+            let bar = BloomTreeSlotView(parent: node, slot: "bar", model: model, namespace: namespace)
             let spacing = (node.props["spacing"] as? NSNumber).map { CGFloat($0.doubleValue) }
             if node.string("axis") == "horizontal" {
                 switch node.string("edge") {

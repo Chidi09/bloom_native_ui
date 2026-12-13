@@ -1,5 +1,14 @@
 ## Unreleased
 
+- iOS: tree nodes store child and slot ids and resolve them through the host's
+  node table, so a full tree parses each node once and a patch is applied in
+  one pass without re-comparing props Dart already diffed. A parent that reads
+  its children's props (tabs, menus, pages) refreshes when only a child is
+  patched; plain containers do not. Slots that were rendered from a stale copy
+  (sheets, popovers, Apple Pay, tips, safe-area bars) now render through their
+  observed box. Remote images are decoded with ImageIO at their display size,
+  and lazy stacks and lists prefetch images for the next 5 items.
+
 - Android: the node and acknowledgement tables are plain maps of per-node
   state, so inserting or removing a row no longer invalidates every other row.
   The first acknowledgement still reaches a field that read 0. Lazy items get

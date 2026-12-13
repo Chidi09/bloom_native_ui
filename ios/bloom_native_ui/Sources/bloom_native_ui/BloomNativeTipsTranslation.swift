@@ -23,9 +23,7 @@ func bloomNativeTipsTranslationView(
     )
   case "popoverTip":
     let content = AnyView(
-      BloomTreeNodeView(node: node.slots["content"] ?? BloomTreeNode([:]),
-                        model: model,
-                        namespace: namespace))
+      BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     if #available(iOS 17.0, *) {
       return AnyView(
         BloomNativePopoverTipView(node: node, model: model, namespace: namespace))
@@ -39,9 +37,7 @@ func bloomNativeTipsTranslationView(
     )
   case "translationPresentation":
     let content = AnyView(
-      BloomTreeNodeView(node: node.slots["content"] ?? BloomTreeNode([:]),
-                        model: model,
-                        namespace: namespace))
+      BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace))
     if #available(iOS 17.4, *) {
       return AnyView(BloomTreeTranslationPresentation(node: node, model: model, namespace: namespace))
     }
@@ -118,12 +114,8 @@ private struct BloomTreeTranslationPresentation: View {
   @State private var localPresented: Bool?
   @State private var localRevision = 0
 
-  private var content: BloomTreeNodeView {
-    BloomTreeNodeView(
-      node: node.slots["content"] ?? BloomTreeNode([:]),
-      model: model,
-      namespace: namespace
-    )
+  private var content: BloomTreeSlotView {
+    BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
   }
 
   private var presented: Binding<Bool> {
@@ -187,12 +179,8 @@ private struct BloomNativePopoverTipView: View {
   let model: BloomPropsModel
   let namespace: Namespace.ID?
 
-  private var content: BloomTreeNodeView {
-    BloomTreeNodeView(
-      node: node.slots["content"] ?? BloomTreeNode([:]),
-      model: model,
-      namespace: namespace
-    )
+  private var content: BloomTreeSlotView {
+    BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
   }
 
   private var tip: BloomTreeTip {

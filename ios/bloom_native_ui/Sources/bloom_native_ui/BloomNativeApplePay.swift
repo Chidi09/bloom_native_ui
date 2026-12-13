@@ -17,11 +17,7 @@ private struct BloomTreeApplePay: View {
   let namespace: Namespace.ID?
 
   var body: some View {
-    BloomTreeNodeView(
-      node: node.slots["content"] ?? BloomTreeNode([:]),
-      model: model,
-      namespace: namespace
-    )
+    BloomTreeSlotView(parent: node, slot: "content", model: model, namespace: namespace)
     .background {
       BloomApplePayAnchor(node: node, model: model)
         .frame(width: 0, height: 0)

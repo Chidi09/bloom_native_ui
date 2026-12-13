@@ -57,47 +57,106 @@ final class BloomImageCache {
         return c
     }()
     private let lock = NSLock()
-    private var inFlight: [URL: Task<UIImage?, Never>] = [:]
+    private var inFlight: [NSString: Task<UIImage?, Never>] = [:]
 
     private init() {}
 
-    func image(for url: URL) -> UIImage? {
-        cache.object(forKey: url.absoluteString as NSString)
+    /// Cache key for one URL decoded at one maximum pixel size.
+    private static func key(_ url: URL, _ maxPixelSize: Int?) -> NSString {
+        guard let maxPixelSize else { return url.absoluteString as NSString }
+        return "\(url.absoluteString)#\(maxPixelSize)" as NSString
     }
 
-    func load(url: URL) async -> UIImage? {
-        if let cached = image(for: url) {
+    func image(for url: URL, maxPixelSize: Int? = nil) -> UIImage? {
+        cache.object(forKey: Self.key(url, maxPixelSize))
+    }
+
+    /// Loads and decodes [url]. With [maxPixelSize], ImageIO decodes a
+    /// thumbnail whose longest side is at most that many pixels, so a large
+    /// photo shown small never decodes at full resolution.
+    func load(url: URL, maxPixelSize: Int? = nil) async -> UIImage? {
+        if let cached = image(for: url, maxPixelSize: maxPixelSize) {
             return cached
         }
+        let key = Self.key(url, maxPixelSize)
         let task: Task<UIImage?, Never> = lock.withLock {
-            if let existing = inFlight[url] {
+            if let existing = inFlight[key] {
                 return existing
             }
             let created = Task.detached(priority: .userInitiated) { [weak self] () -> UIImage? in
                 defer {
                     self?.lock.withLock {
-                        self?.inFlight.removeValue(forKey: url)
+                        self?.inFlight.removeValue(forKey: key)
                     }
                 }
-                guard let (data, _) = try? await URLSession.shared.data(from: url),
-                    let raw = UIImage(data: data)
-                else {
+                guard let (data, _) = try? await URLSession.shared.data(from: url) else {
                     return nil
                 }
                 let decoded: UIImage
-                if #available(iOS 15.0, *), let prepared = await raw.byPreparingForDisplay() {
-                    decoded = prepared
+                if let maxPixelSize, let thumbnail = Self.downsample(data, maxPixelSize: maxPixelSize) {
+                    decoded = thumbnail
+                } else if let raw = UIImage(data: data) {
+                    if #available(iOS 15.0, *), let prepared = await raw.byPreparingForDisplay() {
+                        decoded = prepared
+                    } else {
+                        decoded = raw
+                    }
                 } else {
-                    decoded = raw
+                    return nil
                 }
                 let cost = Self.byteCost(of: decoded)
-                self?.cache.setObject(decoded, forKey: url.absoluteString as NSString, cost: cost)
+                self?.cache.setObject(decoded, forKey: key, cost: cost)
                 return decoded
             }
-            inFlight[url] = created
+            inFlight[key] = created
             return created
         }
         return await task.value
+    }
+
+    /// Decodes a thumbnail with ImageIO. `kCGImageSourceShouldCacheImmediately`
+    /// decodes it here, off the main thread, and the transform option applies
+    /// the EXIF orientation.
+    private static func downsample(_ data: Data, maxPixelSize: Int) -> UIImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {
+            return nil
+        }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ] as CFDictionary
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+            return nil
+        }
+        return UIImage(cgImage: thumbnail)
+    }
+
+    /// Longest decoded side for an image laid out at [width] x [height]
+    /// points (either may be unknown) on a display of [scale].
+    static func targetPixelSize(width: Double?, height: Double?, scale: CGFloat) -> Int {
+        let points = [width, height].compactMap { $0 }.filter { $0 > 0 }.max()
+            ?? Double(screenPointExtent)
+        return max(1, Int((points * Double(scale)).rounded(.up)))
+    }
+
+    /// Longest side of the current screen in points; images without an
+    /// explicit size are never decoded larger than this.
+    private static var screenPointExtent: CGFloat {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first
+        guard let bounds = scene?.screen.bounds else { return 1024 }
+        return max(bounds.width, bounds.height)
+    }
+
+    static var screenScale: CGFloat {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first
+        return scene?.screen.scale ?? 3
     }
 
     private static func byteCost(of image: UIImage) -> Int {
@@ -121,6 +180,8 @@ private extension NSLock {
 /// synchronously in 0ms and decodes network images off the main thread.
 struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: View {
     let url: URL?
+    /// Longest decoded side in pixels, or nil to decode at full size.
+    let maxPixelSize: Int?
     @ViewBuilder let content: (Image) -> Content
     @ViewBuilder let placeholder: () -> Placeholder
     @ViewBuilder let failure: () -> Failure
@@ -132,22 +193,24 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
 
     init(
         url: URL?,
+        maxPixelSize: Int? = nil,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder,
         @ViewBuilder failure: @escaping () -> Failure
     ) {
         self.url = url
+        self.maxPixelSize = maxPixelSize
         self.content = content
         self.placeholder = placeholder
         self.failure = failure
-        if let url, let cached = BloomImageCache.shared.image(for: url) {
+        if let url, let cached = BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
             _loadedImage = State(initialValue: cached)
         }
     }
 
     var body: some View {
         Group {
-            if let url, let uiImage = loadedImage ?? BloomImageCache.shared.image(for: url) {
+            if let url, let uiImage = loadedImage ?? BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
                 content(Image(uiImage: uiImage))
                     .opacity(appearedFromNetwork && !reduceMotion ? 1 : 1)
                     .transition(reduceMotion ? .identity : .opacity)
@@ -157,19 +220,19 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
                 placeholder()
             }
         }
-        .task(id: url) {
+        .task(id: "\(url?.absoluteString ?? "")#\(maxPixelSize ?? 0)") {
             guard let url else {
                 didFail = true
                 return
             }
-            if let cached = BloomImageCache.shared.image(for: url) {
+            if let cached = BloomImageCache.shared.image(for: url, maxPixelSize: maxPixelSize) {
                 loadedImage = cached
                 didFail = false
                 appearedFromNetwork = false
                 return
             }
             didFail = false
-            let fetched = await BloomImageCache.shared.load(url: url)
+            let fetched = await BloomImageCache.shared.load(url: url, maxPixelSize: maxPixelSize)
             if Task.isCancelled { return }
             if let fetched {
                 if reduceMotion {
@@ -186,3 +249,43 @@ struct BloomCachedAsyncImage<Content: View, Placeholder: View, Failure: View>: V
         }
     }
 }
+
+/// Warms the image cache for the next few items of a lazy stack or list,
+/// matching Android's prefetch of the 5 items after the last visible one.
+enum BloomImagePrefetcher {
+    static func prefetch(after index: Int, in childIds: [String], resolver: BloomNodeResolver) {
+        guard index + 1 < childIds.count else { return }
+        let end = min(index + 5, childIds.count - 1)
+        var requests: [(URL, Int?)] = []
+        func collect(_ id: String, depth: Int) {
+            guard depth <= 3, requests.count < 4, let node = resolver.node(id) else { return }
+            if node.type == "asyncImage", let url = URL(string: node.string("url")),
+               url.scheme == "https" || url.scheme == "http" {
+                requests.append((url, BloomNativeAsyncImageSizing.maxPixelSize(for: node, scale: BloomImageCache.screenScale)))
+            }
+            for childId in node.childIds { collect(childId, depth: depth + 1) }
+            for slotId in node.slotIds.values { collect(slotId, depth: depth + 1) }
+        }
+        for i in (index + 1)...end { collect(childIds[i], depth: 0) }
+        guard !requests.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            for (url, size) in requests {
+                _ = await BloomImageCache.shared.load(url: url, maxPixelSize: size)
+            }
+        }
+    }
+}
+
+/// The decode size an `asyncImage` node uses, shared by the view and the
+/// prefetcher so prefetched entries are cache hits.
+enum BloomNativeAsyncImageSizing {
+    static func maxPixelSize(for node: BloomTreeNode, scale: CGFloat) -> Int? {
+        // A non-resizable image is laid out at its pixel size, so decoding it
+        // smaller would change its layout.
+        guard node.bool("resizable", true) else { return nil }
+        let width = node.props["width"] == nil ? nil : node.number("width")
+        let height = node.props["height"] == nil ? nil : node.number("height")
+        return BloomImageCache.targetPixelSize(width: width, height: height, scale: scale)
+    }
+}
+
