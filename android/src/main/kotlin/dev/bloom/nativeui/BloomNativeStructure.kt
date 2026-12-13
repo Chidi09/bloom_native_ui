@@ -2,9 +2,13 @@ package dev.bloom.nativeui
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -525,18 +529,13 @@ private fun BloomAdaptiveTabsView(
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 if (activeTab != null) {
-                    Crossfade(
-                        targetState = activeTab.id,
-                        animationSpec = if (reduceMotion) snap() else tween(140),
-                        label = "tabCrossfadeRail",
-                    ) { tabNodeId ->
-                        val tabNode = store.nodeState(tabNodeId)?.value
-                        if (tabNode != null) {
-                            tabStates.SaveableStateProvider(tabNodeId) {
-                                BloomTreeSlot(tabNode, "content", store)
-                            }
-                        }
-                    }
+                    BloomRetainedTabBodies(
+                        activeTabId = activeTab.id,
+                        liveTabIds = liveTabIds,
+                        tabStates = tabStates,
+                        reduceMotion = reduceMotion,
+                        store = store,
+                    )
                 }
                 if (node.slotIds.containsKey("bottomAccessory")) {
                     HorizontalFloatingToolbar(
@@ -563,18 +562,13 @@ private fun BloomAdaptiveTabsView(
             LocalBloomBottomBarInset provides if (node.slotIds.containsKey("bottomAccessory")) 172.dp else 104.dp,
         ) {
             if (activeTab != null) {
-                Crossfade(
-                    targetState = activeTab.id,
-                    animationSpec = if (reduceMotion) snap() else tween(140),
-                    label = "tabCrossfade",
-                ) { tabNodeId ->
-                    val tabNode = store.nodeState(tabNodeId)?.value
-                    if (tabNode != null) {
-                        tabStates.SaveableStateProvider(tabNodeId) {
-                            BloomTreeSlot(tabNode, "content", store)
-                        }
-                    }
-                }
+                BloomRetainedTabBodies(
+                    activeTabId = activeTab.id,
+                    liveTabIds = liveTabIds,
+                    tabStates = tabStates,
+                    reduceMotion = reduceMotion,
+                    store = store,
+                )
             }
         }
 
@@ -837,5 +831,71 @@ private fun BloomAlertHost(
                 }
             },
         )
+    }
+}
+
+/**
+ * Tab bodies that stay composed once visited, like UIKit's tab controller:
+ * returning to a tab reuses its composition instead of rebuilding it. Only
+ * the active tab is measured and placed, so hidden tabs neither draw nor take
+ * input, and their semantics are cleared so TalkBack skips them. Tabs that
+ * leave the tree are disposed.
+ */
+@Composable
+private fun BloomRetainedTabBodies(
+    activeTabId: String,
+    liveTabIds: List<String>,
+    tabStates: SaveableStateHolder,
+    reduceMotion: Boolean,
+    store: BloomTreeStore,
+) {
+    // Plain set, read only by this composition: the active id is added before
+    // the list below is built from it.
+    val visited = remember { LinkedHashSet<String>() }
+    visited.retainAll(liveTabIds.toSet())
+    visited.add(activeTabId)
+    val ids = visited.toList()
+    val activeIndex = ids.indexOf(activeTabId)
+
+    val fade = remember { Animatable(1f) }
+    var shownTabId by remember { mutableStateOf(activeTabId) }
+    LaunchedEffect(activeTabId) {
+        if (shownTabId == activeTabId) return@LaunchedEffect
+        shownTabId = activeTabId
+        if (reduceMotion) {
+            fade.snapTo(1f)
+        } else {
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(140))
+        }
+    }
+
+    Layout(
+        content = {
+            for (id in ids) {
+                key(id) {
+                    val active = id == activeTabId
+                    Box(
+                        modifier = if (active) {
+                            Modifier.graphicsLayer { alpha = fade.value }
+                        } else {
+                            Modifier.clearAndSetSemantics { }
+                        },
+                    ) {
+                        val tabNode = store.nodeState(id)?.value
+                        if (tabNode != null) {
+                            tabStates.SaveableStateProvider(id) {
+                                BloomTreeSlot(tabNode, "content", store)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val placeable = measurables.getOrNull(activeIndex)?.measure(constraints)
+        layout(placeable?.width ?: 0, placeable?.height ?: 0) {
+            placeable?.place(0, 0)
+        }
     }
 }

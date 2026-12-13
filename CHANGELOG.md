@@ -7,9 +7,14 @@
   to DESTROYED instead of replaying pause and stop.
 - Android: the decoded image cache halves on `TRIM_MEMORY_UI_HIDDEN` and
   empties on `TRIM_MEMORY_BACKGROUND`.
-- Android: tabs keep their saveable state (scroll and lazy list positions)
-  across switches, including while the tab bar is hidden; removed tabs drop
-  it.
+- Android: visited tabs stay composed, so switching back reuses the tab
+  instead of rebuilding it. Only the active tab is measured, placed and
+  exposed to accessibility; tabs that leave the tree are disposed. On a
+  Galaxy S23 (120 Hz) the slowest 5% of tab-switch frames dropped from 77 ms
+  to 15 ms. Saved state (scroll and lazy list positions) still covers tabs
+  that are disposed or shown while the tab bar is hidden.
+- Android: the stepper's decrement button shows a minus symbol instead of a
+  cross.
 - iOS: tab customizations are decoded once per key instead of on every
   TabView update; tab change detection uses `childIds`.
 - Dart: `BloomNativeUi.initialize()` skips Flutter glass shader preloading on

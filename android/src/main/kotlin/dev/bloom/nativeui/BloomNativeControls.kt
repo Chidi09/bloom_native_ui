@@ -395,7 +395,7 @@ private fun BloomControlStepper(
                 interactionSource = decInteraction,
                 modifier = Modifier.bloomPressScale(decInteraction, enabled && localValue > min),
             ) {
-                Icon(Icons.Rounded.Clear, contentDescription = "Decrement")
+                Icon(bloomIcon("minus") ?: Icons.Rounded.Clear, contentDescription = "Decrement")
             }
             FilledTonalIconButton(
                 onClick = {
