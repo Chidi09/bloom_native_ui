@@ -35,17 +35,32 @@ class BloomNativeNode {
 }
 
 /// An encoded tree and its Dart event handlers, sharing the same identities.
+///
+/// Encoding is memoized by node identity: when the same [BloomNativeNode]
+/// instance appears at the same path in consecutive trees, its previous
+/// encoding (and that of its whole subtree) is reused instead of rebuilt, and
+/// the differ skips the subtree with an identity check. Nodes are treated as
+/// immutable: do not mutate a node's props, children or slots after building
+/// it.
 class BloomNativeTree {
   BloomNativeTree(BloomNativeNode node) {
     root = _encode(node, 'root');
   }
 
+  static final Expando<_EncodedNode> _cache =
+      Expando<_EncodedNode>('bloomNativeEncoding');
+
   late final Map<String, Object?> root;
   final Map<String, Map<String, ValueChanged<Object?>>> _handlers = {};
 
   Map<String, Object?> _encode(BloomNativeNode node, String path) {
-    final usedKeys = <String>{};
+    final cached = _cache[node];
+    if (cached != null && cached.path == path) {
+      _registerCached(node, cached.encoded);
+      return cached.encoded;
+    }
     _handlers[path] = node.events;
+    final usedKeys = <String>{};
     final children = <Map<String, Object?>>[];
     for (var index = 0; index < node.children.length; index++) {
       final child = node.children[index];
@@ -57,7 +72,7 @@ class BloomNativeTree {
           key == null ? 'i:$index' : 'k:${Uri.encodeComponent(key)}';
       children.add(_encode(child, '$path/$component'));
     }
-    return {
+    final encoded = <String, Object?>{
       'id': path,
       'type': node.type,
       'props': _wireValue(node.props),
@@ -68,6 +83,23 @@ class BloomNativeTree {
               _encode(entry.value, '$path/s:${Uri.encodeComponent(entry.key)}'),
       },
     };
+    _cache[node] = _EncodedNode(path, encoded);
+    return encoded;
+  }
+
+  /// Re-registers the handlers of a reused subtree, walking the node and its
+  /// cached encoding together so ids come from the encoding itself.
+  void _registerCached(BloomNativeNode node, Map<String, Object?> encoded) {
+    _handlers[encoded['id'] as String] = node.events;
+    final children = encoded['children'] as List;
+    for (var index = 0; index < node.children.length; index++) {
+      _registerCached(
+          node.children[index], children[index] as Map<String, Object?>);
+    }
+    final slots = encoded['slots'] as Map;
+    for (final entry in node.slots.entries) {
+      _registerCached(entry.value, slots[entry.key] as Map<String, Object?>);
+    }
   }
 
   bool containsId(String id) => _handlers.containsKey(id);
@@ -83,6 +115,13 @@ class BloomNativeTree {
     handler(message['value']);
     return true;
   }
+}
+
+class _EncodedNode {
+  _EncodedNode(this.path, this.encoded);
+
+  final String path;
+  final Map<String, Object?> encoded;
 }
 
 Object? _wireValue(Object? value) {

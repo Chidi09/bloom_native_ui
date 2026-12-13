@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Dart tree encoding is memoized by node identity, and the tree differ now walks
+  both trees together and skips identical subtrees. Reusing unchanged row nodes
+  cuts a 2,000-row update from about 26 ms to about 1.5 ms; fully rebuilt trees
+  diff about 3x faster.
+- README: platform view composition mode (TLHC with HC fallback, HCPP opt-in),
+  controlled text field and IME behavior, and the compileSdk 37.1 note for
+  Compose 1.13.
+
 - iOS now compiles with Xcode 26.6 (iOS 26.5 SDK): fix the ImagePlayground
   sheet overloads, iOS 15-safe toolbar builders and the non-optional WebPage title.
 - Use Apple's iOS 27 `toolbarMinimizationBehavior(_:for: .navigationBar)`, gated

@@ -133,4 +133,84 @@ void main() {
     differ.reset();
     expect(differ.diff(props2, props2), isNull);
   });
+
+  group('memoized node instances', () {
+    Map<String, Object?> props(BloomNativeTree tree) =>
+        {'root': tree.root, 'layoutDirection': 'ltr'};
+
+    test('a reused subtree keeps its encoding and dispatches its handlers', () {
+      final taps = <String>[];
+      final row = BloomNativeColumn(key: 'row', children: [
+        BloomNativeButton(
+            key: 'go', label: 'Go', onPressed: () => taps.add('go')),
+      ]);
+      final first = BloomNativeTree(BloomNativeColumn(children: [row]));
+      final second = BloomNativeTree(BloomNativeColumn(children: [
+        BloomNativeText('Header', key: 'header'),
+        row,
+      ]));
+
+      final firstRow = (first.root['children'] as List).single;
+      final secondRow = (second.root['children'] as List).last;
+      expect(identical(firstRow, secondRow), isTrue);
+      expect(second.containsId('root/k:row/k:go'), isTrue);
+      expect(
+          second.dispatch(
+              {'id': 'root/k:row/k:go', 'name': 'press', 'value': null}),
+          isTrue);
+      expect(taps, ['go']);
+
+      final diff = BloomNativeTreeDiff.compute(props(first), props(second))!;
+      expect(diff.updated.keys.toSet(), {'root', 'root/k:header'});
+      expect(diff.removed, isEmpty);
+    });
+
+    test('a node reused at a different path is encoded again', () {
+      final shared = BloomNativeText('Shared');
+      final first = BloomNativeTree(BloomNativeColumn(children: [shared]));
+      final second = BloomNativeTree(BloomNativeColumn(children: [
+        BloomNativeText('Before'),
+        shared,
+      ]));
+      final ids = [
+        for (final child in second.root['children'] as List)
+          (child as Map)['id'],
+      ];
+      expect(ids, ['root/i:0', 'root/i:1']);
+      expect(
+          identical((first.root['children'] as List).single,
+              (second.root['children'] as List).last),
+          isFalse);
+    });
+
+    test('removing a subtree removes every descendant id', () {
+      final first = BloomNativeTree(BloomNativeColumn(children: [
+        BloomNativeColumn(key: 'a', children: [
+          BloomNativeText('A1', key: 'a1'),
+          BloomNativeText('A2', key: 'a2'),
+        ]),
+        BloomNativeText('B', key: 'b'),
+      ]));
+      final second = BloomNativeTree(BloomNativeColumn(children: [
+        BloomNativeText('B', key: 'b'),
+      ]));
+      final diff = BloomNativeTreeDiff.compute(props(first), props(second))!;
+      expect(
+          diff.removed.toSet(), {'root/k:a', 'root/k:a/k:a1', 'root/k:a/k:a2'});
+      expect(diff.updated.keys, ['root']);
+      expect(diff.updated['root']!['childIds'], ['root/k:b']);
+    });
+
+    test('reordering keyed children updates only the parent', () {
+      Map<String, Object?> tree(List<String> order) =>
+          props(BloomNativeTree(BloomNativeColumn(children: [
+            for (final key in order) BloomNativeText(key, key: key),
+          ])));
+      final diff =
+          BloomNativeTreeDiff.compute(tree(['x', 'y']), tree(['y', 'x']))!;
+      expect(diff.updated.keys, ['root']);
+      expect(diff.updated['root']!['childIds'], ['root/k:y', 'root/k:x']);
+      expect(diff.removed, isEmpty);
+    });
+  });
 }

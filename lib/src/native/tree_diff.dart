@@ -1,52 +1,11 @@
 import '../native_host.dart';
 
-/// A flattened structural snapshot of a [BloomNativeTree] for O(changed nodes)
-/// incremental updates across the platform channel.
-class BloomNativeTreeSnapshot {
-  BloomNativeTreeSnapshot._(this.nodes);
-
-  factory BloomNativeTreeSnapshot.fromRoot(Map<String, Object?> root) {
-    final nodes = <String, Map<String, Object?>>{};
-    void visit(Map<String, Object?> node) {
-      final id = node['id'] as String? ?? 'root';
-      final rawChildren = node['children'] as List? ?? const [];
-      final childIds = <String>[];
-      for (final rawChild in rawChildren) {
-        if (rawChild is Map<String, Object?>) {
-          final childId = rawChild['id'] as String?;
-          if (childId != null) childIds.add(childId);
-          visit(rawChild);
-        }
-      }
-      final rawSlots = node['slots'] as Map? ?? const {};
-      final slotIds = <String, String>{};
-      for (final entry in rawSlots.entries) {
-        final key = entry.key;
-        final value = entry.value;
-        if (key is String && value is Map<String, Object?>) {
-          final slotId = value['id'] as String?;
-          if (slotId != null) slotIds[key] = slotId;
-          visit(value);
-        }
-      }
-      nodes[id] = <String, Object?>{
-        'id': id,
-        'type': node['type'],
-        'props': node['props'] ?? const <String, Object?>{},
-        'childIds': childIds,
-        'slotIds': slotIds,
-      };
-    }
-
-    visit(root);
-    return BloomNativeTreeSnapshot._(nodes);
-  }
-
-  /// Flattened node descriptors keyed by stable node id.
-  final Map<String, Map<String, Object?>> nodes;
-}
-
 /// Computes an incremental structural patch between two native tree payloads.
+///
+/// The two encoded trees are walked together by node id. A subtree whose
+/// encoded map is identical to the previous one (a memoized node instance, see
+/// `BloomNativeTree`) is skipped without being visited, so reusing unchanged
+/// node instances makes the diff proportional to what changed.
 class BloomNativeTreeDiff {
   BloomNativeTreeDiff._({
     required this.updated,
@@ -65,40 +24,125 @@ class BloomNativeTreeDiff {
   ) {
     final prevRoot = previousProps['root'];
     final nextRoot = nextProps['root'];
-    if (prevRoot is! Map<String, Object?> || nextRoot is! Map<String, Object?>) {
+    if (prevRoot is! Map<String, Object?> ||
+        nextRoot is! Map<String, Object?>) {
       return null;
     }
-
-    final prevSnapshot = BloomNativeTreeSnapshot.fromRoot(prevRoot);
-    final nextSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
-    return _computeFromSnapshots(
-      prevSnapshot,
-      nextSnapshot,
-      previousProps,
-      nextProps,
-      nextRoot['id'] as String? ?? 'root',
-    );
+    return _computeTrees(prevRoot, nextRoot, previousProps, nextProps);
   }
 
-  static BloomNativeTreeDiff? _computeFromSnapshots(
-    BloomNativeTreeSnapshot prevSnapshot,
-    BloomNativeTreeSnapshot nextSnapshot,
+  static List<String> _childIds(Map<String, Object?> node) => [
+        for (final child in node['children'] as List? ?? const [])
+          if (child is Map && child['id'] is String) child['id'] as String,
+      ];
+
+  static Map<String, String> _slotIds(Map<String, Object?> node) => {
+        for (final entry in (node['slots'] as Map? ?? const {}).entries)
+          if (entry.key is String &&
+              entry.value is Map &&
+              (entry.value as Map)['id'] is String)
+            entry.key as String: (entry.value as Map)['id'] as String,
+      };
+
+  static Iterable<Map<String, Object?>> _subnodes(
+      Map<String, Object?> node) sync* {
+    for (final child in node['children'] as List? ?? const []) {
+      if (child is Map<String, Object?>) yield child;
+    }
+    for (final slot in (node['slots'] as Map? ?? const {}).values) {
+      if (slot is Map<String, Object?>) yield slot;
+    }
+  }
+
+  static BloomNativeTreeDiff? _computeTrees(
+    Map<String, Object?> prevRoot,
+    Map<String, Object?> nextRoot,
     Map<String, Object?> previousProps,
     Map<String, Object?> nextProps,
-    String rootId,
   ) {
     final updated = <String, Map<String, Object?>>{};
-    for (final entry in nextSnapshot.nodes.entries) {
-      final prevNode = prevSnapshot.nodes[entry.key];
-      if (prevNode == null || !deepEqualProps(prevNode, entry.value)) {
-        updated[entry.key] = entry.value;
-      }
+    final removed = <String>[];
+
+    void collectRemoved(Map<String, Object?> node) {
+      final id = node['id'];
+      if (id is String) removed.add(id);
+      _subnodes(node).forEach(collectRemoved);
     }
 
-    final removed = <String>[
-      for (final id in prevSnapshot.nodes.keys)
-        if (!nextSnapshot.nodes.containsKey(id)) id,
-    ];
+    void walk(Map<String, Object?>? prev, Map<String, Object?> next) {
+      if (identical(prev, next)) return;
+      final id = next['id'] as String? ?? 'root';
+      final nextChildren = next['children'] as List? ?? const [];
+      final nextSlots = next['slots'] as Map? ?? const {};
+      final prevChildren =
+          prev == null ? const [] : prev['children'] as List? ?? const [];
+      final prevSlots =
+          prev == null ? const {} : prev['slots'] as Map? ?? const {};
+      final props = next['props'] ?? const <String, Object?>{};
+
+      // Children and slots line up when they hold the same ids in the same
+      // places; that is the common case and needs no lookup tables.
+      var aligned = prev != null &&
+          prevChildren.length == nextChildren.length &&
+          prevSlots.length == nextSlots.length;
+      for (var i = 0; aligned && i < nextChildren.length; i++) {
+        aligned =
+            (prevChildren[i] as Map)['id'] == (nextChildren[i] as Map)['id'];
+      }
+      if (aligned) {
+        for (final entry in nextSlots.entries) {
+          final previous = prevSlots[entry.key];
+          if (previous is! Map ||
+              previous['id'] != (entry.value as Map)['id']) {
+            aligned = false;
+            break;
+          }
+        }
+      }
+
+      if (!aligned ||
+          prev!['type'] != next['type'] ||
+          !deepEqualProps(prev['props'] ?? const <String, Object?>{}, props)) {
+        updated[id] = <String, Object?>{
+          'id': id,
+          'type': next['type'],
+          'props': props,
+          'childIds': _childIds(next),
+          'slotIds': _slotIds(next),
+        };
+      }
+
+      if (aligned) {
+        for (var i = 0; i < nextChildren.length; i++) {
+          walk(prevChildren[i] as Map<String, Object?>,
+              nextChildren[i] as Map<String, Object?>);
+        }
+        for (final entry in nextSlots.entries) {
+          walk(prevSlots[entry.key] as Map<String, Object?>,
+              entry.value as Map<String, Object?>);
+        }
+        return;
+      }
+      final previousById = <String, Map<String, Object?>>{
+        if (prev != null)
+          for (final node in _subnodes(prev))
+            if (node['id'] is String) node['id'] as String: node,
+      };
+      for (final node in _subnodes(next)) {
+        final childId = node['id'];
+        walk(childId is String ? previousById.remove(childId) : null, node);
+      }
+      previousById.values.forEach(collectRemoved);
+    }
+
+    final prevRootId = prevRoot['id'] as String? ?? 'root';
+    final nextRootId = nextRoot['id'] as String? ?? 'root';
+    if (prevRootId == nextRootId) {
+      walk(prevRoot, nextRoot);
+    } else {
+      collectRemoved(prevRoot);
+      walk(null, nextRoot);
+    }
 
     final prevAck = previousProps['acknowledged'];
     final nextAck = nextProps['acknowledged'];
@@ -127,7 +171,7 @@ class BloomNativeTreeDiff {
     final diff = BloomNativeTreeDiff._(
       updated: updated,
       removed: removed,
-      rootId: rootId,
+      rootId: nextRootId,
       acknowledged: ackDelta,
       layoutDirection: dirChanged ? nextDirection : null,
       locale: localeChanged ? (nextLocale ?? '') : null,
@@ -159,47 +203,16 @@ class BloomNativeTreeDiff {
       };
 }
 
-/// Stateful single-pass tree differ that caches the previous
-/// [BloomNativeTreeSnapshot] so consecutive frames flatten only the next tree.
+/// Tree differ used by the native host after the first frame.
 class BloomNativeTreeDiffer {
-  BloomNativeTreeSnapshot? _lastSnapshot;
-
-  /// Computes an incremental diff using the cached previous snapshot when
-  /// available, then caches the next snapshot for the following frame.
+  /// Computes an incremental diff between the previously sent props and the
+  /// next props, or `null` when nothing changed or no diff is possible.
   BloomNativeTreeDiff? diff(
     Map<String, Object?> previousProps,
     Map<String, Object?> nextProps,
-  ) {
-    final nextRoot = nextProps['root'];
-    if (nextRoot is! Map<String, Object?>) {
-      _lastSnapshot = null;
-      return null;
-    }
+  ) =>
+      BloomNativeTreeDiff.compute(previousProps, nextProps);
 
-    final prevSnapshot = _lastSnapshot ??
-        (previousProps['root'] is Map<String, Object?>
-            ? BloomNativeTreeSnapshot.fromRoot(
-                previousProps['root'] as Map<String, Object?>,
-              )
-            : null);
-    if (prevSnapshot == null) {
-      _lastSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
-      return null;
-    }
-
-    final nextSnapshot = BloomNativeTreeSnapshot.fromRoot(nextRoot);
-    _lastSnapshot = nextSnapshot;
-    return BloomNativeTreeDiff._computeFromSnapshots(
-      prevSnapshot,
-      nextSnapshot,
-      previousProps,
-      nextProps,
-      nextRoot['id'] as String? ?? 'root',
-    );
-  }
-
-  /// Clears the cached snapshot, e.g. when native hosting is disabled.
-  void reset() {
-    _lastSnapshot = null;
-  }
+  /// Kept for API compatibility; the differ holds no state.
+  void reset() {}
 }

@@ -55,6 +55,19 @@ Android hosts must compile against API 37 (`compileSdk = 37` in
 newer. The current Flutter template pins AGP 9.1.0 and `flutter.compileSdkVersion`
 (36), so update both in a new app.
 
+The package pins Compose BOM `2026.09.00` and Material 3 `1.5.0`, whose AARs
+declare `minCompileSdk=37` with minor level 0, so plain `compileSdk = 37` is
+enough. Compose 1.13 (BOM `2026.11.01` and later) declares minor level 1. With
+AGP 9.1.1, an app that pulls in Compose 1.13 still built against `android-37.0`
+in our test. If a newer AGP's `checkDebugAarMetadata` asks for 37.1, install
+"Android SDK Platform 37.1" and set:
+
+```kotlin
+android {
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+}
+```
+
 ## Usage
 
 Import `package:bloom_native_ui/bloom_native_ui.dart`. When using the Flutter glass
@@ -161,6 +174,59 @@ Liquid Glass effect.
 `BloomGlassTabBar` reserves 80 logical pixels by default, allowing room for the
 system selection lens. Its native bar uses the system's layout. Place it inside
 Flutter's `SafeArea` when positioning it near screen edges.
+
+## Performance and input
+
+**Platform view mode.** On Android, `BloomNativeView` is created with
+`PlatformViewsService.initSurfaceAndroidView`. Flutter uses Texture Layer
+Hybrid Composition (TLHC) for it when it can and otherwise falls back to
+Hybrid Composition. Flutter 3.44+ also has an experimental Hybrid
+Composition++ mode (Android 14+, Vulkan, Impeller). An app opts in with
+`<meta-data android:name="io.flutter.embedding.android.EnableHcpp"
+android:value="true" />` inside `<application>` in its manifest, and Flutter
+falls back to the normal mode where HCPP is unsupported. No frame-time numbers
+are published yet: they will come from a profile build on a real mid-range
+phone, not from an emulator.
+
+**Tree updates.** Each `setState` rebuilds the Dart `BloomNativeNode` tree.
+Only the changed nodes cross the channel (`patchTree`). The rebuild and the
+diff walk run in Dart before that. Encoding is memoized by node identity: a
+node instance reused at the same position keeps its encoding, and the differ
+skips its whole subtree. For long feeds, build row nodes once and replace only
+the rows that change:
+
+```dart
+// Keep row nodes between builds; rebuild a row only when its data changes.
+_rows[i] = BloomNativeLazyVStack(key: item.id, children: [...]);
+return BloomNativeLazyVStack(children: List.of(_rows));
+```
+
+Measured in `flutter test` on an Apple-silicon Mac, with one toggle changing
+per update in a feed of 3-node rows:
+
+| Rows (nodes) | Rebuilt every time: build + diff | Reused rows: build + diff |
+| --- | --- | --- |
+| 500 (2,000) | 3.6 ms + 0.7 ms | 0.4 ms + 0.03 ms |
+| 2,000 (8,000) | 22 ms + 3.7 ms | 1.5 ms + 0.07 ms |
+
+Nodes are treated as immutable. Do not mutate a node's props, children or
+slots after building it.
+
+**Controlled text fields.** `BloomNativeTextField(value:, onChanged:)` keeps
+the text locally on the native side. Each keystroke sends a numbered `change`
+event. A `value` arriving from Dart is applied only once Dart has acknowledged
+the latest native revision, so an older echo never overwrites newer typing.
+When Dart echoes back the text the field already shows, native code leaves the
+field alone, so the platform text control keeps its own selection and
+composing region. On Android that is Compose's `OutlinedTextField`; on iOS it
+is SwiftUI's `TextField`. A different value from Dart that arrives while the
+IME is composing replaces the text and can end that composition.
+The same rule covers `focused`: an older focus echo does not dismiss the
+keyboard. Fast `adb` typing has been tested on the Android emulator. CJK and
+Yoruba IME composition have not yet been tested on a device. If a Dart
+`onChanged` rewrites the text (for example to upper case), the field shows
+the rewritten value once it is acknowledged, and the platform places the
+cursor.
 
 ## Wire protocol
 
