@@ -241,178 +241,141 @@ struct BloomTreeNodeView: View {
         child.type == "scrollTarget" ? child.string("targetId") : child.id + ":" + child.type
     }
 
-    var body: some View { rendered }
+    var body: some View {
+        switch BloomNodeDispatch.family(for: node) {
+        case .core: coreBody
+        case .navigation: familyView(bloomNavigationView(node: node, model: model, namespace: namespace))
+        case .component: familyView(bloomComponentView(node: node, model: model, namespace: namespace))
+        case .maps: familyView(bloomNativeMapsView(node: node, model: model))
+        case .authentication: familyView(bloomNativeAuthenticationView(node: node, model: model))
+        case .vision: familyView(bloomNativeVisionView(node: node, model: model))
+        case .richTextEditor: familyView(bloomNativeRichTextEditorView(node: node, model: model))
+        case .chart3D: familyView(bloomChart3DView(node: node, model: model))
+        case .graphics: familyView(bloomNativeGraphicsView(node: node, model: model))
+        case .canvas: familyView(bloomCanvasView(node: node))
+        case .livePhoto: familyView(bloomNativeLivePhotoView(node: node, model: model))
+        case .tipsTranslation: familyView(bloomNativeTipsTranslationView(node: node, model: model, namespace: namespace))
+        case .systemTools: familyView(bloomNativeSystemToolsView(node: node, model: model))
+        case .system: familyView(bloomSystemView(node: node, model: model, namespace: namespace))
+        case .appleIntelligence: familyView(bloomNativeAppleIntelligenceView(node: node, model: model, namespace: namespace))
+        case .reality: familyView(bloomNativeRealityView(node: node, model: model))
+        case .document: familyView(bloomDocumentView(node: node, model: model, namespace: namespace))
+        case .commerceAuth: familyView(bloomCommerceAuthView(node: node, model: model, namespace: namespace))
+        case .applePay: familyView(bloomApplePayView(node: node, model: model, namespace: namespace))
+        case .platformSheet: familyView(bloomPlatformSheet(node: node, model: model, namespace: namespace))
+        case .interaction: familyView(bloomInteractionView(node: node, model: model, namespace: namespace))
+        case .application: familyView(bloomApplicationView(node: node, model: model, namespace: namespace))
+        case .effect: familyView(bloomEffectView(node: node, model: model, namespace: namespace))
+        case .motion: familyView(bloomMotionView(node: node, model: model, namespace: namespace))
+        }
+    }
 
-    private var rendered: AnyView {
-        if let view = bloomNavigationView(node: node, model: model, namespace: namespace) {
-            return view
+    /// A family renderer returns nil when it declines the node (a `graphics`
+    /// node with an unknown shape); the core renderer then reports it.
+    @ViewBuilder private func familyView(_ view: AnyView?) -> some View {
+        if let view { view } else { coreBody }
+    }
+
+    /// A slot rendered through its observed box, without type erasure.
+    @ViewBuilder private func slotContent(_ name: String) -> some View {
+        if let slot = node.slot(name) {
+            BloomTreeNodeBoxView(
+                box: model.box(for: slot.id, fallback: slot),
+                model: model,
+                namespace: namespace
+            ).id(swiftUIIdentity(for: slot))
         }
-        if let view = bloomComponentView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomNativeMapsView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomNativeAuthenticationView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomNativeVisionView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomNativeRichTextEditorView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomChart3DView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomNativeGraphicsView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomCanvasView(node: node) {
-            return view
-        }
-        if let view = bloomNativeLivePhotoView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomNativeTipsTranslationView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomNativeSystemToolsView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomSystemView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomNativeAppleIntelligenceView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomNativeRealityView(node: node, model: model) {
-            return view
-        }
-        if let view = bloomDocumentView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomCommerceAuthView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomApplePayView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomPlatformSheet(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomInteractionView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomApplicationView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomEffectView(node: node, model: model, namespace: namespace) {
-            return view
-        }
-        if let view = bloomMotionView(node: node, model: model, namespace: namespace) {
-            return view
-        }
+    }
+
+
+
+    /// Built-in layout, text and control nodes, rendered without `AnyView`.
+    @ViewBuilder private var coreBody: some View {
         switch node.type {
         case "text":
             if let attr = BloomNativeRichTextHelper.buildAttributedString(
                 props: node.props,
                 defaultStyle: node.string("style", "body")
             ) {
-                return AnyView(
-                    Text(attr)
-                        .foregroundStyle(
-                            node.color("color")
-                                ?? (node.bool("secondary") ? Color.secondary : Color.primary)
-                        )
-                        .lineLimit((node.props["maxLines"] as? Int).map { max(1, $0) }))
-            }
-            return AnyView(
+                Text(attr)
+                    .foregroundStyle(
+                        node.color("color")
+                            ?? (node.bool("secondary") ? Color.secondary : Color.primary)
+                    )
+                    .lineLimit((node.props["maxLines"] as? Int).map { max(1, $0) })
+            } else {
                 Text(node.string("text"))
                     .font(font).fontWeight(node.bool("bold") ? .bold : nil)
                     .foregroundStyle(
                         node.color("color")
                             ?? (node.bool("secondary") ? Color.secondary : Color.primary)
                     )
-                    .lineLimit((node.props["maxLines"] as? Int).map { max(1, $0) }))
+                    .lineLimit((node.props["maxLines"] as? Int).map { max(1, $0) })
+            }
         case "symbol":
-            return AnyView(
-                Image(systemName: node.string("name"))
-                    .font(.system(size: node.number("size", 24)))
-                    .foregroundStyle(node.color("color") ?? Color.primary)
-                    .accessibilityLabel(node.string("accessibilityLabel"))
-                    .accessibilityHidden(node.props["accessibilityLabel"] == nil))
+            Image(systemName: node.string("name"))
+                .font(.system(size: node.number("size", 24)))
+                .foregroundStyle(node.color("color") ?? Color.primary)
+                .accessibilityLabel(node.string("accessibilityLabel"))
+                .accessibilityHidden(node.props["accessibilityLabel"] == nil)
         case "column":
-            return AnyView(
-                VStack(alignment: node.horizontalAlignment, spacing: node.number("spacing", 12)) {
-                    children
-                })
-        case "row": return AnyView(HStack(spacing: node.number("spacing", 12)) { children })
-        case "stack": return AnyView(ZStack(alignment: node.stackAlignment) { children })
+            VStack(alignment: node.horizontalAlignment, spacing: node.number("spacing", 12)) {
+                children
+            }
+        case "row": HStack(spacing: node.number("spacing", 12)) { children }
+        case "stack": ZStack(alignment: node.stackAlignment) { children }
         case "spacer":
-            return AnyView(
-                Spacer(
-                    minLength: (node.props["minLength"] as? NSNumber).map {
-                        CGFloat($0.doubleValue)
-                    }))
-        case "divider": return AnyView(Divider())
-        case "padding": return AnyView(child("content").padding(max(0, node.number("all", 16))))
+            Spacer(
+                minLength: (node.props["minLength"] as? NSNumber).map {
+                    CGFloat($0.doubleValue)
+                })
+        case "divider": Divider()
+        case "padding": slotContent("content").padding(max(0, node.number("all", 16)))
         case "frame":
-            return AnyView(
-                child("content")
-                    .frame(
-                        width: (node.props["width"] as? NSNumber).map { max(0, $0.doubleValue) },
-                        height: (node.props["height"] as? NSNumber).map { max(0, $0.doubleValue) }
-                    )
-                    .frame(
-                        maxWidth: node.bool("expandWidth") ? .infinity : nil,
-                        maxHeight: node.bool("expandHeight") ? .infinity : nil,
-                        alignment: node.alignment))
+            slotContent("content")
+                .frame(
+                    width: (node.props["width"] as? NSNumber).map { max(0, $0.doubleValue) },
+                    height: (node.props["height"] as? NSNumber).map { max(0, $0.doubleValue) }
+                )
+                .frame(
+                    maxWidth: node.bool("expandWidth") ? .infinity : nil,
+                    maxHeight: node.bool("expandHeight") ? .infinity : nil,
+                    alignment: node.alignment)
         case "background":
-            return AnyView(child("content").background(node.color("color") ?? .clear))
-        case "tint": return AnyView(child("content").tint(node.color("color")))
-        case "disabled": return AnyView(child("content").disabled(node.bool("value")))
+            slotContent("content").background(node.color("color") ?? .clear)
+        case "tint": slotContent("content").tint(node.color("color"))
+        case "disabled": slotContent("content").disabled(node.bool("value"))
         case "opacity":
-            return AnyView(child("content").opacity(min(max(node.number("value", 1), 0), 1)))
+            slotContent("content").opacity(min(max(node.number("value", 1), 0), 1))
         case "navigationTitle":
-            return AnyView(
-                child("content").navigationTitle(node.string("title"))
-                    .navigationBarTitleDisplayMode(node.bool("largeTitle", true) ? .large : .inline)
-            )
+            slotContent("content").navigationTitle(node.string("title"))
+                .navigationBarTitleDisplayMode(node.bool("largeTitle", true) ? .large : .inline)
         case "accessibility":
-            return AnyView(child("content").modifier(BloomTreeAccessibility(node: node, model: model)))
+            slotContent("content").modifier(BloomTreeAccessibility(node: node, model: model))
         case "scroll":
-            return AnyView(BloomTreeScroll(node: node, model: model, namespace: namespace))
+            BloomTreeScroll(node: node, model: model, namespace: namespace)
         case "scrollTarget":
-            return AnyView(BloomTreeScrollTarget(node: node, model: model, namespace: namespace))
+            BloomTreeScrollTarget(node: node, model: model, namespace: namespace)
         case "list":
-            return AnyView(
-                BloomTreeList(node: node, model: model, namespace: namespace))
-        case "form": return AnyView(BloomTreeForm(node: node, model: model, namespace: namespace))
+            BloomTreeList(node: node, model: model, namespace: namespace)
+        case "form": BloomTreeForm(node: node, model: model, namespace: namespace)
         case "section":
-            return AnyView(
-                BloomTreeSection(node: node, model: model, namespace: namespace))
+            BloomTreeSection(node: node, model: model, namespace: namespace)
         case "searchSuggestion":
-            return AnyView(child("content").searchCompletion(node.string("query")))
+            slotContent("content").searchCompletion(node.string("query"))
         case "searchSuggestions":
-            return AnyView(Group { children })
+            Group { children }
         case "button", "toggle", "slider", "stepper", "textField", "textEditor", "picker",
             "datePicker", "progress", "menu":
-            return AnyView(BloomTreeControl(node: node, model: model, namespace: namespace))
-        case "glass": return AnyView(BloomTreeGlass(node: node, model: model, namespace: namespace))
-        case "glassGroup": return AnyView(BloomTreeGlassGroup(node: node, model: model))
-        case "navigation":
-            return AnyView(BloomTreeNavigation(node: node, model: model, namespace: namespace))
-        case "navigationLink":
-            return AnyView(NavigationLink(destination: child("destination")) { child("label") })
-        case "tabs": return AnyView(BloomTreeTabs(node: node, model: model, namespace: namespace))
-        case "tab": return child("content")
+            BloomTreeControl(node: node, model: model, namespace: namespace)
+        case "glass": BloomTreeGlass(node: node, model: model, namespace: namespace)
+        case "glassGroup": BloomTreeGlassGroup(node: node, model: model)
         case "presentation":
-            return AnyView(BloomTreePresentation(node: node, model: model, namespace: namespace))
-        case "alert": return AnyView(BloomTreeAlert(node: node, model: model, namespace: namespace))
+            BloomTreePresentation(node: node, model: model, namespace: namespace)
+        case "alert": BloomTreeAlert(node: node, model: model, namespace: namespace)
         default:
             if let custom = BloomNativeViewRegistry.builder(for: node.type) {
-                return custom(
+                custom(
                     BloomNativeViewContext(
                         props: node.props,
                         children: node.children.map {
@@ -423,11 +386,11 @@ struct BloomTreeNodeView: View {
                         },
                         emit: { name, value in node.emit(model, name, value) }
                     ))
-            }
-            return AnyView(
+            } else {
                 Color.clear.onAppear {
                     model.emit("error", "Unknown native view type: \(node.type)")
-                })
+                }
+            }
         }
     }
 
@@ -781,3 +744,129 @@ private struct BloomTreeForm: View {
         }
     }
 }
+
+/// Renderer family for each node type, so a node is dispatched with one
+/// dictionary lookup instead of asking every family in turn.
+enum BloomNodeFamily {
+    case core, navigation, component, maps, authentication, vision, richTextEditor, chart3D, graphics, canvas, livePhoto, tipsTranslation, systemTools, system, appleIntelligence, reality, document, commerceAuth, applePay, platformSheet, interaction, application, effect, motion
+}
+
+enum BloomNodeDispatch {
+    /// Built from each family's `node.type` cases. Where two families list a
+    /// type, the one that came first in the old lookup order keeps it
+    /// (`system.map` stays with Maps).
+    static let table: [String: BloomNodeFamily] = [
+        "activityRings": .application,
+        "applePayAuthorization": .applePay,
+        "applePayButton": .commerceAuth,
+        "asyncImage": .component,
+        "authentication.local": .authentication,
+        "authentication.passkey": .authentication,
+        "authentication.webSession": .authentication,
+        "canvas": .canvas,
+        "chart": .component,
+        "chart3d": .chart3D,
+        "collectionRow": .component,
+        "colorPicker": .component,
+        "contentUnavailable": .component,
+        "contextMenu": .component,
+        "controlGroup": .component,
+        "disclosureGroup": .component,
+        "editableList": .component,
+        "effect.backgroundExtension": .effect,
+        "effect.blur": .motion,
+        "effect.clip": .effect,
+        "effect.clipShape": .motion,
+        "effect.colorScheme": .effect,
+        "effect.direction": .effect,
+        "effect.drag": .effect,
+        "effect.drop": .effect,
+        "effect.locale": .effect,
+        "effect.offset": .motion,
+        "effect.rotation": .motion,
+        "effect.safeArea": .effect,
+        "effect.safeAreaBar": .effect,
+        "effect.scale": .motion,
+        "effect.scrollEdge": .effect,
+        "effect.tap": .effect,
+        "effect.transitionSource": .effect,
+        "effect.windowActivity": .effect,
+        "effect.zoomTransition": .effect,
+        "gauge": .component,
+        "graphics": .graphics,
+        "grid": .component,
+        "gridRow": .component,
+        "groupBox": .component,
+        "label": .component,
+        "labeledContent": .component,
+        "lazyGrid": .component,
+        "lazyHStack": .component,
+        "lazyVStack": .component,
+        "link": .component,
+        "multiDatePicker": .component,
+        "nativeMenuBar": .interaction,
+        "nativeStatusBar": .interaction,
+        "nativeTextView": .interaction,
+        "navigation": .navigation,
+        "navigationLink": .navigation,
+        "navigationSplitView": .navigation,
+        "navigationStack": .navigation,
+        "outlineGroup": .component,
+        "pageView": .component,
+        "platform.contactPicker": .platformSheet,
+        "platform.eventEditor": .platformSheet,
+        "platform.eventViewer": .platformSheet,
+        "platform.mailComposer": .platformSheet,
+        "platform.messageComposer": .platformSheet,
+        "platform.safariSheet": .platformSheet,
+        "popoverTip": .tipsTranslation,
+        "refreshable": .component,
+        "requestReview": .commerceAuth,
+        "richTextEditor": .richTextEditor,
+        "signInWithApple": .commerceAuth,
+        "store": .commerceAuth,
+        "storeProduct": .commerceAuth,
+        "subscriptionStore": .commerceAuth,
+        "swipeActions": .component,
+        "system.camera": .system,
+        "system.documentExporter": .system,
+        "system.documentPicker": .system,
+        "system.documentScanner": .document,
+        "system.imagePlayground": .appleIntelligence,
+        "system.livePhoto": .livePhoto,
+        "system.lookAround": .maps,
+        "system.map": .maps,
+        "system.pdf": .document,
+        "system.pencilCanvas": .document,
+        "system.photoPicker": .system,
+        "system.quickLook": .system,
+        "system.realityView": .reality,
+        "system.shareSheet": .system,
+        "system.video": .system,
+        "system.webView": .system,
+        "systemTools.addWalletPass": .systemTools,
+        "systemTools.broadcastPicker": .systemTools,
+        "systemTools.mediaPicker": .systemTools,
+        "systemTools.print": .systemTools,
+        "tab": .navigation,
+        "tabSection": .navigation,
+        "table": .component,
+        "tabs": .navigation,
+        "tipView": .tipsTranslation,
+        "toolbarGroup": .navigation,
+        "toolbarSpacer": .navigation,
+        "translationPresentation": .tipsTranslation,
+        "viewThatFits": .component,
+        "vision.dataScanner": .vision,
+        "vision.imageAnalysis": .vision,
+    ]
+
+    static func family(for node: BloomTreeNode) -> BloomNodeFamily {
+        // Motion animates opacity only when the node carries an animation.
+        if node.type == "opacity" {
+            return node.props["animation"] != nil ? .motion : .core
+        }
+        return table[node.type] ?? .core
+    }
+}
+

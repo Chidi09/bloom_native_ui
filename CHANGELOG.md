@@ -1,5 +1,11 @@
 ## Unreleased
 
+- iOS: nodes are dispatched to their renderer family with one table lookup
+  (`BloomNodeDispatch`) instead of asking up to 23 families in turn, and the
+  built-in layout, text and control nodes render through a typed
+  `@ViewBuilder` without `AnyView`. Family renderers (charts, maps, sheets and
+  so on) still return `AnyView`.
+
 - Fixes from review:
   - Dart: removed nodes are forgotten on every build, also before the
     platform view exists, and the native view resets its encoder on dispose.
